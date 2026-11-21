@@ -8,12 +8,16 @@
 #    - All other services are disabled by default
 # 2. Update existing services metadata (subdomain, port, description, core, public)
 #    while preserving the enabled state from D1 (user's Control Plane choice)
+# 2.5 When the run was dispatched with a service list, set enabled to that
+#    list plus the core services: that is what the run deployed
 # 3. Set deployed = enabled for all services (mark as deployed)
 #
 # Environment variables required:
 #   CLOUDFLARE_API_TOKEN  - Cloudflare API token with D1 access
 #   CLOUDFLARE_ACCOUNT_ID - Cloudflare account ID
 #   DOMAIN                - Domain for database name derivation
+# Optional:
+#   ENABLED_SERVICES_INPUT - the workflow's `enabled_services` input
 # =============================================================================
 
 set -euo pipefail
@@ -442,6 +446,35 @@ FWEOF
   fi
 else
   echo "  ⚠️ services.yaml not found - skipping firewall sync"
+fi
+
+# Step 2.5: Record a dispatched service list as `enabled`.
+#
+# A run dispatched with `enabled_services` (Nexus-Conductor's "Default
+# services", initial-setup) deployed that list plus the core services and
+# never read D1. Without this step Step 3 would copy D1's older `enabled`
+# into `deployed`, and the Control Plane would show running stacks as off.
+# It runs BEFORE Step 3 on purpose — unlike Step 4.5 — because these
+# containers were started by this very run, so `deployed = 1` is true.
+# An empty list means the run read D1 itself; nothing to record then.
+if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
+  echo "  Recording the dispatched service list as enabled..."
+  if ! RECORD_SQL=$(ENABLED_SERVICES="$ENABLED_SERVICES_INPUT" python3 .github/scripts/record-enabled-services.py); then
+    echo "  ❌ The dispatched service list could not be turned into SQL (see above)" >&2
+    exit 1
+  fi
+  if [ -n "$RECORD_SQL" ]; then
+    RECORD_FAILED=0
+    RECORD_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$RECORD_SQL" 2>&1) || RECORD_FAILED=1
+    if [ "$RECORD_FAILED" -ne 0 ]; then
+      SANITIZED_ERROR=$(sanitize_error "$RECORD_OUTPUT")
+      echo "  ❌ Failed to record the dispatched service list in D1" >&2
+      echo "     The stacks are deployed, but the Control Plane will show D1's older selection." >&2
+      echo "  Error: ${SANITIZED_ERROR:-(no output)}" >&2
+      exit 1
+    fi
+    echo "  ✅ D1 enabled state now matches the dispatched list (plus core services)"
+  fi
 fi
 
 # Step 3: Sync deployed state (set deployed = enabled for all)

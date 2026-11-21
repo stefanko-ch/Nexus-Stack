@@ -1456,6 +1456,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DOMAIN: ${{ secrets.DOMAIN }}
+          # The list this run deployed, when it was given one. The script
+          # records it as `enabled` before copying `enabled` to `deployed`.
+          ENABLED_SERVICES_INPUT: ${{ inputs.enabled_services }}
         run: |
           # Sync deployed = enabled in D1 after successful deployment
           if [ -f .github/scripts/sync-deployed-state.sh ]; then
