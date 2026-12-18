@@ -97,8 +97,17 @@ def test_only_rows_that_change_are_written() -> None:
 def test_an_empty_input_records_nothing() -> None:
     # The run read its list from D1, so D1 is already what it deployed.
     assert record.parse("") is None
-    assert record.parse("   ") is None
     assert record.build_sql(record.parse(""), CORE) == ""
+
+
+def test_a_blank_input_is_a_list_of_no_names() -> None:
+    # The tfvars step tests the input with `[ -n ]`, so "   " is a list
+    # there and the run deployed the core services only.
+    assert record.parse("   ") == []
+    with _d1([("forgejo", 1, 1), ("kestra", 0, 1)]) as db:
+        db.execute(record.build_sql(record.parse("   "), CORE))
+        result = _enabled(db)
+    assert result == {"forgejo": 1, "kestra": 0}
 
 
 def test_an_input_without_names_is_a_core_only_list() -> None:
@@ -127,6 +136,20 @@ def test_names_with_underscores_and_dashes_are_service_names() -> None:
 def test_a_name_that_is_not_a_service_name_is_refused(name: str) -> None:
     with pytest.raises(ValueError, match="not a service name"):
         record.parse(f"kestra,{name}")
+
+
+def test_the_core_invariant_turns_on_only_current_core_services() -> None:
+    # A retired service keeps `core = 1` in D1, because Step 1 only updates
+    # rows services.yaml still has. It must stay off, or the next spin-up
+    # reading D1 fails on a name the tfvars generator does not know.
+    with _d1([("forgejo", 1, 0), ("retired-core", 1, 0), ("kestra", 0, 0)]) as db:
+        db.execute(record.core_invariant_sql(CORE))
+        result = _enabled(db)
+    assert result == {"forgejo": 1, "kestra": 0, "retired-core": 0}
+
+
+def test_the_core_invariant_with_no_core_services_is_no_statement() -> None:
+    assert record.core_invariant_sql([]) == ""
 
 
 def test_the_core_set_comes_from_services_yaml(tmp_path: Path) -> None:
@@ -234,6 +257,30 @@ def test_the_sync_without_a_list_leaves_enabled_alone(tmp_path: Path) -> None:
     # The one write to `enabled` a run without a list may make is Step 4.5,
     # which only turns core rows on. Anything else touching the column is
     # this PR's step leaking into the no-list path.
-    core_invariant = "SET enabled = 1, updated_at = datetime('now') WHERE core = 1 AND enabled = 0"
+    core_invariant = (
+        "SET enabled = 1, updated_at = datetime('now') WHERE core = 1 AND enabled = 0 AND name IN ("
+    )
     stray = [c for c in calls if "SET enabled" in c and core_invariant not in c]
     assert stray == []
+
+
+def _statements(calls: list[str]) -> list[str]:
+    """The SQL of each logged `--command`, in the order the sync ran it."""
+    return [c.split("--command ", 1)[1] for c in calls if "--command " in c]
+
+
+@needs_gnu_userland
+def test_a_retired_core_row_stays_off_through_the_whole_sync(tmp_path: Path) -> None:
+    # Replays every statement the sync sent against a D1 holding a row that
+    # left services.yaml while still marked core. Step 2.5 turns it off;
+    # Step 4.5 must not turn it back on.
+    status, calls, output = _run_sync(tmp_path, "kestra")
+    assert status == 0, output[-800:]
+    writes = [sql for sql in _statements(calls) if sql.startswith("UPDATE services SET enabled")]
+    assert len(writes) == 2  # Step 2.5, then Step 4.5
+    with _d1([("forgejo", 1, 0), ("retired-core", 1, 1), ("kestra", 0, 0)]) as db:
+        for sql in _statements(calls):
+            if sql.startswith("UPDATE services SET"):
+                db.execute(sql)
+        result = _enabled(db)
+    assert result == {"forgejo": 1, "kestra": 1, "retired-core": 0}
