@@ -58,5 +58,4 @@ The listener is `PLAINTEXT` without authentication: anything on `app-network` ca
 
 Topic data is in the `kafka-data` volume.
 
-- **`rebuild` (default): topics do not survive a teardown.** Kafka is not in the R2 backup list.
-- **`snapshot`: topics survive**, because the whole disk is imaged.
+**Topics do not survive a teardown.** Kafka is not in the R2 backup list.

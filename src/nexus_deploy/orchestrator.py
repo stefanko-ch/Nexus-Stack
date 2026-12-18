@@ -1221,9 +1221,9 @@ class Orchestrator:
         and the diagnosis is a log line away. The point is to fail with
         the cause instead.
 
-        Only reachable under the snapshot lifecycle, where the data
-        directory outlives the image tag. On a rebuild it is destroyed
-        with the server, so this phase finds nothing and says so.
+        A teardown destroys the data directory with the server, so this
+        phase normally finds nothing and says so. See pg_preflight for
+        why it stays.
         """
         try:
             result = _pg_preflight.run_preflight(

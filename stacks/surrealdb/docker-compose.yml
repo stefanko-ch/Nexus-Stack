@@ -13,8 +13,8 @@
 # Notebooks and services on app-network use the SDKs. Log in as
 # nexus-surrealdb (root level, Infisical folder `surrealdb`).
 #
-# Data in the surrealdb-data volume (SurrealKV), which survives a restart and
-# the snapshot lifecycle, not a rebuild teardown.
+# Data in the surrealdb-data volume (SurrealKV), which survives a restart,
+# not a teardown.
 # =============================================================================
 
 services:

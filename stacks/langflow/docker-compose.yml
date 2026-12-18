@@ -18,7 +18,7 @@
 #
 # Storage: SQLite in LANGFLOW_CONFIG_DIR, together with the secret-key file
 # and uploaded files. A bind mount under /mnt/nexus-data, so the R2
-# snapshot covers it and a rebuild teardown keeps the students' flows.
+# snapshot covers it and a teardown keeps the students' flows.
 # compose_runner chowns it to the image's user (1000:0) before compose up.
 #
 # Image: langflowai/langflow (amd64 + arm64).

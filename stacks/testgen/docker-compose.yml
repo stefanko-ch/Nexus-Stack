@@ -17,7 +17,7 @@
 #
 # Data in the testgen-db-data and testgen-data volumes (the metadata
 # database: connections, profiles, tests and results), which survive a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 x-testgen-image: &testgen-image ${IMAGE_TESTGEN:-datakitchen/dataops-testgen:v5.134.0}

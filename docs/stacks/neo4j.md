@@ -131,16 +131,13 @@ Like every credential in this project, it is also synced into Kestra as a `SECRE
 
 ### What survives a teardown
 
-Data lives in the Docker volume `neo4j_data`. Neo4j is not among the stacks `s3_restore.standard_targets()` backs up, so:
+Data lives in the Docker volume `neo4j_data`. Neo4j is not among the stacks `s3_restore.standard_targets()` backs up, so the graph is **gone** after a teardown. The next spin-up starts an empty database, with a newly generated password, and the hook sets up `nexus-neo4j` again.
 
-- **`rebuild` lifecycle:** the graph is **gone** after a teardown. The next spin-up starts an empty database, with a newly generated password, and the hook sets up `nexus-neo4j` again.
-- **`snapshot` lifecycle:** the volume is on the root disk, which is imaged, so the graph survives — and so does the OpenTofu state, so the password does not change.
-
-If a graph matters on a `rebuild` stack, export it before the teardown, or keep the script that loads it so the next spin-up can rebuild it.
+If a graph matters, export it before the teardown, or keep the script that loads it so the next spin-up can rebuild it.
 
 ### Troubleshooting
 
-**The hook reports `failed`: "could not sign in as nexus-neo4j, and could not create it as neo4j either".** The database holds a different password than the container was given. Neither lifecycle produces that on its own — in `rebuild` mode the volume goes with the password, in `snapshot` mode neither changes — so it follows a `random_password` being replaced while the volume survived. `NEO4J_AUTH` does not help: it only seeds an empty database.
+**The hook reports `failed`: "could not sign in as nexus-neo4j, and could not create it as neo4j either".** The database holds a different password than the container was given. A teardown does not produce that on its own — the volume goes with the password — so it follows a `random_password` being replaced while the volume survived. `NEO4J_AUTH` does not help: it only seeds an empty database.
 
 To align the database with the current password while keeping the data, start the volume once with authentication off and set the password from there:
 

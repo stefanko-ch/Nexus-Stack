@@ -70,5 +70,4 @@ The free core tier **sends anonymous telemetry, including the public URL, and th
 
 The database is in `directus-db-data`, uploaded files in `directus-uploads`.
 
-- **`rebuild` (default): they do not survive a teardown.** Directus is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Directus is not in the R2 backup list.

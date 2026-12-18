@@ -672,5 +672,3 @@ Changing a value is not always enough on its own:
 
 - **Server type or location.** A spin-up against a running server does not apply them: OpenTofu ignores changes to `server_type` and `location` on an existing server. The server has to be torn down and re-created. Follow [Server Resize](./server-resize.md).
 - **Domain.** Do not change `DOMAIN` on an existing deployment with these steps. Resource names, including the Control Plane's D1 database, are derived from the domain, so a spin-up under a new domain looks for a database that does not exist.
-
-Wherever a step above says `spin-up.yml`, use the spin-up workflow of the lifecycle your stack runs on: `spin-up-snapshot.yml` if `lifecycle_mode` is `snapshot`. See [Snapshot lifecycle](./snapshot-lifecycle.md).

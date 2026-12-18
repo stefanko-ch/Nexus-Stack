@@ -29,9 +29,8 @@
 # container image is restarted". Every spin-up recreates containers, so a
 # registry on in-memory storage would be empty exactly when somebody needed
 # it. It gets a database. That database is NOT in
-# s3_restore.standard_targets() — its directory survives a snapshot
-# teardown, and a rebuild teardown loses it. Whether the schemas are
-# worth a pg_dump to R2 is a decision to make deliberately; see
+# s3_restore.standard_targets(), so a teardown loses it. Whether the
+# schemas are worth a pg_dump to R2 is a decision to make deliberately; see
 # docs/stacks/apicurio.md.
 # =============================================================================
 

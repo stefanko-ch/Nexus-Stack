@@ -2629,8 +2629,6 @@ def _select_capacity(args: list[str]) -> int:
     """
     # Crude arg-parse — keeps us out of argparse for one-flag handlers.
     tfvars_path: Path | None = None
-    min_disk_gb = 0
-    arch: str | None = None
     i = 0
     while i < len(args):
         if args[i] == "--tfvars":
@@ -2645,43 +2643,6 @@ def _select_capacity(args: list[str]) -> int:
                 )
                 return 2
             tfvars_path = Path(args[i + 1])
-            i += 2
-            continue
-        # Snapshot-restore constraints. A Hetzner snapshot is
-        # architecture-locked and needs a target disk at least as large
-        # as the image's, so the snapshot spin-up narrows the preference
-        # walk. Omitted on the normal path, where behaviour is unchanged.
-        if args[i] == "--min-disk-gb":
-            if i + 1 >= len(args):
-                print("select-capacity: --min-disk-gb requires a value", file=sys.stderr)
-                return 2
-            try:
-                min_disk_gb = int(args[i + 1])
-            except ValueError:
-                print(
-                    f"select-capacity: --min-disk-gb must be an integer, got {args[i + 1]!r}",
-                    file=sys.stderr,
-                )
-                return 2
-            # 0 and negatives must be refused, not tolerated: the filter
-            # below is gated on `> 0`, so they would silently disable the
-            # disk check rather than apply it. That is reachable — a
-            # snapshot whose disk_size is missing parses as 0 and reaches
-            # here through SNAPSHOT_DISK_GB, and the restore would then
-            # pick a target that cannot host the image.
-            if min_disk_gb <= 0:
-                print(
-                    f"select-capacity: --min-disk-gb must be greater than zero, got {min_disk_gb}",
-                    file=sys.stderr,
-                )
-                return 2
-            i += 2
-            continue
-        if args[i] == "--arch":
-            if i + 1 >= len(args):
-                print("select-capacity: --arch requires a value", file=sys.stderr)
-                return 2
-            arch = args[i + 1]
             i += 2
             continue
         print(f"select-capacity: unknown arg {args[i]!r}", file=sys.stderr)
@@ -2776,59 +2737,8 @@ def _select_capacity(args: list[str]) -> int:
         )
         return 2
 
-    # Snapshot-restore constraints, when given. Applied BEFORE the
-    # availability walk so a type that could never host the image is
-    # never selected — the failure would otherwise only surface as an
-    # opaque `tofu apply` error.
-    #
-    # ``all_preferences`` keeps the UNFILTERED list for the status block.
-    # render_status_lines iterates what it is given, so handing it the
-    # filtered tuple would silently drop every excluded entry and the ⊘
-    # marker could never appear — which is exactly the information an
-    # operator needs when a restore cannot find a host.
-    excluded: dict[_hetzner.ServerSpec, str] = {}
-    all_preferences = preferences
-    if min_disk_gb > 0 or arch is not None:
-        try:
-            types = _hetzner.fetch_server_types(token)
-        except _hetzner.HetznerCapacityError as exc:
-            # Same rule as the handler above: detail, not str(exc).
-            print(
-                f"select-capacity: Hetzner API failure — {exc.detail or type(exc).__name__}",
-                file=sys.stderr,
-            )
-            return 2
-        preferences, excluded = _hetzner.filter_specs(
-            preferences,
-            types,
-            min_disk_gb=min_disk_gb,
-            arch=arch,
-        )
-        constraint = []
-        if min_disk_gb > 0:
-            constraint.append(f"disk >= {min_disk_gb}GB")
-        if arch is not None:
-            constraint.append(f"arch {arch}")
-        sys.stderr.write(
-            f"select-capacity: restore constraints ({', '.join(constraint)}) "
-            f"excluded {len(excluded)} of {len(all_preferences)} preferences\n",
-        )
-        if not preferences:
-            sys.stderr.write(
-                "✗ select-capacity: every preference was excluded by the restore "
-                "constraints — no server type can host this snapshot. Widen "
-                "SERVER_PREFERENCES, or spin up with force_fresh=true to rebuild "
-                "from the base image.\n",
-            )
-            return 2
-
     selected = _hetzner.select(preferences, availability)
-    status_lines = _hetzner.render_status_lines(
-        all_preferences,
-        availability,
-        selected,
-        excluded,
-    )
+    status_lines = _hetzner.render_status_lines(preferences, availability, selected)
 
     if selected is None:
         # PR #537 R7 #1: distinguish "every preference has an unknown
@@ -2888,18 +2798,16 @@ def _select_capacity(args: list[str]) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Hetzner disk snapshots
+# Leftover Hetzner disk snapshots
 #
-# Four small handlers used by the snapshot-based teardown/spin-up
-# workflows. They share one output convention:
+# The snapshot lifecycle (spin-up-snapshot.yml / teardown-snapshot.yml)
+# was removed. snapshot-purge stays so destroy-all.yml can still delete
+# the images an instance made while it used that lifecycle: they bill
+# and hold one of the account's snapshot slots until someone removes
+# them, and nothing else in the repository knows their labels.
 #
-#   stdout  KEY=value lines, meant to be appended to $GITHUB_OUTPUT or
-#           eval'd by the workflow. Nothing else goes to stdout.
-#   stderr  human-facing progress, same as select-capacity.
-#
-# Exit codes are 0 / 2 like the other handlers, except snapshot-resolve
-# which also uses 1 — see its docstring for why that distinction earns
-# its keep.
+# stdout carries nothing; stderr is human-facing progress, same as
+# select-capacity. Exit codes 0 / 2 like the other handlers.
 # ---------------------------------------------------------------------------
 
 
@@ -2985,18 +2893,6 @@ def _required_flag(args: list[str], name: str) -> str:
     return value
 
 
-def _int_flag(args: list[str], name: str, *, default: int | None = None) -> int:
-    raw = _flag(args, name)
-    if raw is None:
-        if default is None:
-            raise _FlagError(f"--{name} is required")
-        return default
-    try:
-        return int(raw)
-    except ValueError as exc:
-        raise _FlagError(f"--{name} must be an integer, got {raw!r}") from exc
-
-
 def _snapshot_token() -> str:
     token = os.environ.get("HCLOUD_TOKEN", "")
     if not token:
@@ -3004,304 +2900,17 @@ def _snapshot_token() -> str:
     return token
 
 
-def _snapshot_limit() -> int:
-    """The account's snapshot cap, from ``NEXUS_SNAPSHOT_LIMIT``.
-
-    Hetzner's documented default is 30, counted per customer across
-    every project. Support raises it on request (Cloud Console ->
-    Limits -> Request change -> Limit increase), so the real cap is
-    account-specific and cannot be a constant in this repo — a fleet
-    of any size needs it raised, and hardcoding 30 then produces a
-    warning on every teardown telling the operator to do the thing
-    they already did.
-
-    Falls back to the documented default when unset, so a fork that has
-    raised nothing keeps the safe threshold.
-
-    A malformed value warns and falls back rather than failing. This
-    runs inside ``snapshot-create`` during a teardown, and the value
-    only governs a warning threshold — aborting a teardown over a typo
-    in an advisory setting would be wildly disproportionate.
-    """
-    raw = os.environ.get("NEXUS_SNAPSHOT_LIMIT", "").strip()
-    if not raw:
-        return _hsnap.DEFAULT_SNAPSHOT_LIMIT
-    try:
-        value = int(raw)
-    except ValueError:
-        sys.stderr.write(
-            f"⚠ NEXUS_SNAPSHOT_LIMIT is not an integer; using the "
-            f"default {_hsnap.DEFAULT_SNAPSHOT_LIMIT}\n",
-        )
-        return _hsnap.DEFAULT_SNAPSHOT_LIMIT
-    if value < 1:
-        sys.stderr.write(
-            f"⚠ NEXUS_SNAPSHOT_LIMIT must be >= 1; using the default "
-            f"{_hsnap.DEFAULT_SNAPSHOT_LIMIT}\n",
-        )
-        return _hsnap.DEFAULT_SNAPSHOT_LIMIT
-    return value
-
-
-def _server_poweroff(args: list[str]) -> int:
-    """`nexus-deploy server-poweroff --server-id N`.
-
-    Graceful ACPI shutdown polled until Hetzner reports ``off``, with a
-    hard power-off once half the budget is gone. Run immediately before
-    ``snapshot-create`` so the captured disk is consistent — in
-    particular so Postgres has been stopped cleanly rather than
-    captured mid-write.
-
-    Exit codes: 0 the server is off, 2 anything else (including a
-    server that never stopped, which must not be snapshotted).
-    """
-    try:
-        server_id = _int_flag(args, "server-id")
-        token = _snapshot_token()
-    except _FlagError as exc:
-        print(f"server-poweroff: {exc}", file=sys.stderr)
-        return 2
-
-    sys.stderr.write(f"server-poweroff: shutting down server {server_id}...\n")
-    try:
-        _hsnap.poweroff_server(server_id, token)
-    except _hsnap.HetznerSnapshotError as exc:
-        print(
-            f"server-poweroff: Hetzner API failure ({type(exc).__name__})",
-            file=sys.stderr,
-        )
-        return 2
-    sys.stderr.write(f"✓ server-poweroff: server {server_id} is off\n")
-    return 0
-
-
-def _snapshot_create(args: list[str]) -> int:
-    """`nexus-deploy snapshot-create --server-id N --domain-slug S ...`.
-
-    Creates a labelled disk snapshot and waits until it is actually
-    usable, then emits its coordinates on stdout:
-
-        SNAPSHOT_IMAGE_ID=12345678
-        SNAPSHOT_DISK_GB=160
-        SNAPSHOT_ARCH=x86
-
-    ``--epoch`` is the ``credential_fingerprint`` tofu output. It is
-    stamped onto the image so a later restore can detect that the
-    credentials were rotated in between (which the legacy untargeted
-    ``tofu destroy`` does) and refuse the snapshot rather than bring up
-    a stack that cannot authenticate. Optional, because a stack that
-    predates the output should still be snapshottable.
-
-    ``--timestamp`` is supplied by the caller rather than generated
-    here, so the description is deterministic and the workflow controls
-    the clock.
-
-    Exit codes: 0 snapshot available, 2 anything else. A failure here
-    must leave the server intact — the teardown only destroys after
-    this returns 0.
-    """
-    try:
-        server_id = _int_flag(args, "server-id")
-        domain_slug = _required_flag(args, "domain-slug")
-        timestamp = _required_flag(args, "timestamp")
-        server_type = _flag(args, "server-type") or ""
-        epoch = _flag(args, "epoch") or ""
-        token = _snapshot_token()
-    except _FlagError as exc:
-        print(f"snapshot-create: {exc}", file=sys.stderr)
-        return 2
-
-    # Pre-flight the cap. Hetzner rejects the create call itself when
-    # the real limit is hit, but a specific warning here is far more
-    # actionable than a generic API error mid-teardown.
-    try:
-        total = _hsnap.count_snapshots(token)
-    except _hsnap.HetznerSnapshotError as exc:
-        print(
-            f"snapshot-create: could not count existing snapshots ({type(exc).__name__})",
-            file=sys.stderr,
-        )
-        return 2
-    limit = _snapshot_limit()
-    # max(1, ...) so an empty project never warns. With a limit of 1 or 2
-    # the bare `limit - 2` is <= 0, so `total >= limit - 2` holds at zero
-    # snapshots and the warning would fire forever on a stack that has
-    # taken none. Rejecting such limits instead would be worse: an
-    # operator whose real cap IS 2 would be silently moved to 30 and get
-    # no warning at all.
-    if total >= max(1, limit - 2):
-        # "in this project" is now literally true — count_snapshots is
-        # unfiltered — but the token still sees only one project while
-        # the limit counts every project, so say both. The number is a
-        # lower bound on real usage, not the figure Hetzner enforces.
-        sys.stderr.write(
-            f"⚠ snapshot-create: {total} snapshots in this project "
-            f"(limit {limit}, counted per customer across ALL projects). "
-            "Prune old generations, or raise the limit in the Hetzner Cloud "
-            "Console under Limits -> Request change and set the "
-            "SNAPSHOT_LIMIT repository variable to the new value.\n",
-        )
-
-    sys.stderr.write(f"snapshot-create: creating snapshot of server {server_id}...\n")
-    try:
-        snapshot = _hsnap.create_snapshot(
-            server_id,
-            token,
-            domain_slug=domain_slug,
-            epoch=epoch,
-            server_type=server_type,
-            timestamp=timestamp,
-        )
-    except _hsnap.HetznerSnapshotError as exc:
-        print(
-            f"snapshot-create: Hetzner API failure ({type(exc).__name__})",
-            file=sys.stderr,
-        )
-        return 2
-
-    sys.stderr.write(f"✓ snapshot-create: {snapshot}\n")
-    print(f"SNAPSHOT_IMAGE_ID={snapshot.image_id}")
-    print(f"SNAPSHOT_DISK_GB={snapshot.disk_gb}")
-    print(f"SNAPSHOT_ARCH={snapshot.architecture}")
-    print(f"SNAPSHOT_IMAGE_GB={snapshot.image_gb:.2f}")
-    return 0
-
-
-def _snapshot_resolve(args: list[str]) -> int:
-    """`nexus-deploy snapshot-resolve --domain-slug S [--expect-epoch E]`.
-
-    Finds the newest restorable snapshot for a stack and emits its
-    coordinates on stdout, same keys as ``snapshot-create``.
-
-    Exit codes are three-valued here, and the distinction matters:
-
-    - 0: a usable snapshot was found; restore from it.
-    - 1: no usable snapshot. NOT an error — a first-ever spin-up, a
-      pruned image and a rotated credential epoch all land here, and
-      all three must degrade to a normal ``ubuntu-26.04`` build. The
-      workflow branches on this rather than failing.
-    - 2: the lookup itself failed (auth, network, schema). The
-      workflow should stop, because "cannot tell" is not the same as
-      "there is none" — silently rebuilding fresh would discard a
-      snapshot that may hold the only copy of most stacks' data.
-    """
-    try:
-        domain_slug = _required_flag(args, "domain-slug")
-        expect_epoch = _flag(args, "expect-epoch")
-        token = _snapshot_token()
-    except _FlagError as exc:
-        print(f"snapshot-resolve: {exc}", file=sys.stderr)
-        return 2
-
-    try:
-        snapshot = _hsnap.resolve_latest(
-            token,
-            domain_slug=domain_slug,
-            expect_epoch=expect_epoch or None,
-        )
-    except _hsnap.HetznerSnapshotError as exc:
-        print(
-            f"snapshot-resolve: Hetzner API failure ({type(exc).__name__})",
-            file=sys.stderr,
-        )
-        return 2
-
-    if snapshot is None:
-        detail = f" matching epoch {expect_epoch}" if expect_epoch else ""
-        sys.stderr.write(
-            f"snapshot-resolve: no usable snapshot for {domain_slug}{detail} "
-            "— spin-up should build fresh\n",
-        )
-        return 1
-
-    sys.stderr.write(f"✓ snapshot-resolve: {snapshot}\n")
-    print(f"SNAPSHOT_IMAGE_ID={snapshot.image_id}")
-    print(f"SNAPSHOT_DISK_GB={snapshot.disk_gb}")
-    print(f"SNAPSHOT_ARCH={snapshot.architecture}")
-    print(f"SNAPSHOT_IMAGE_GB={snapshot.image_gb:.2f}")
-    return 0
-
-
-def _snapshot_prune(args: list[str]) -> int:
-    """`nexus-deploy snapshot-prune --domain-slug S [--keep 2] [--apply]`.
-
-    Deletes all but the newest ``--keep`` snapshots of one stack.
-    Label-scoped, so it can never touch another tenant's images.
-
-    Dry-run by default: without ``--apply`` it only reports what it
-    would delete. Deleting a snapshot is irreversible and may be the
-    only copy of most stacks' data, so the destructive form is opt-in.
-
-    Run only AFTER a new snapshot has reached ``available`` — pruning
-    first could leave nothing to restore from if the new one fails.
-
-    Exit codes: 0 done (or nothing to do), 2 on API failure.
-    """
-    try:
-        domain_slug = _required_flag(args, "domain-slug")
-        keep = _int_flag(args, "keep", default=2)
-        token = _snapshot_token()
-    except _FlagError as exc:
-        print(f"snapshot-prune: {exc}", file=sys.stderr)
-        return 2
-    apply_changes = "--apply" in args
-
-    try:
-        snapshots = _hsnap.list_snapshots(token, domain_slug=domain_slug)
-        prunable = _hsnap.select_prunable(snapshots, keep=keep)
-    except _hsnap.HetznerSnapshotError as exc:
-        print(
-            f"snapshot-prune: Hetzner API failure ({type(exc).__name__})",
-            file=sys.stderr,
-        )
-        return 2
-
-    if not prunable:
-        sys.stderr.write(
-            f"snapshot-prune: {len(snapshots)} snapshot(s) for {domain_slug}, "
-            f"keep={keep} — nothing to prune\n",
-        )
-        return 0
-
-    for snapshot in prunable:
-        if not apply_changes:
-            sys.stderr.write(f"snapshot-prune: would delete {snapshot}\n")
-            continue
-        try:
-            _hsnap.delete_snapshot(snapshot.image_id, token)
-        except _hsnap.HetznerSnapshotError as exc:
-            print(
-                f"snapshot-prune: failed to delete {snapshot} ({type(exc).__name__})",
-                file=sys.stderr,
-            )
-            return 2
-        sys.stderr.write(f"✓ snapshot-prune: deleted {snapshot}\n")
-
-    if not apply_changes:
-        sys.stderr.write("snapshot-prune: dry run — pass --apply to delete\n")
-    return 0
-
-
 def _snapshot_purge(args: list[str]) -> int:
     """`nexus-deploy snapshot-purge --domain-slug S [--apply]`.
 
-    Deletes EVERY snapshot of one stack. Label-scoped exactly like
-    ``snapshot-prune``, so it can never reach another tenant's images.
-
-    Deliberately a separate command rather than ``snapshot-prune
-    --keep 0``. ``select_prunable`` refuses ``keep < 1`` so a retention
-    pass can never leave a stack with nothing to restore from, and that
-    guard is worth keeping absolute. Purge has the opposite intent —
-    the stack itself is going away — and says so in its name rather
-    than by passing a value the other command exists to reject.
+    Deletes EVERY snapshot of one stack. Label-scoped (``nexus_role``
+    and ``nexus_domain`` together), so it can never reach another
+    tenant's images or an image this project did not make.
 
     Written for ``destroy-all.yml``. A Hetzner snapshot survives ``tofu
-    destroy`` by design, which is precisely what makes it dead weight
-    after a full teardown: the destroy takes every ``random_*``
-    resource with it, so the next initial-setup mints a new credential
-    epoch and the epoch guard will refuse the old image forever. It
-    keeps costing money and keeps occupying one of the 30 per-account
-    snapshot slots.
+    destroy``, and since the snapshot lifecycle was removed nothing
+    restores from one any more: an image left over from that lifecycle
+    only costs money and occupies one of the account's snapshot slots.
 
     Images that are not ``available`` (an interrupted create) cannot be
     deleted through the API. They are reported individually rather than
@@ -3313,9 +2922,9 @@ def _snapshot_purge(args: list[str]) -> int:
     Exit codes: 0 done (or nothing to do), 2 on API failure.
     """
     try:
-        # Strict, unlike the other snapshot handlers: this one deletes,
-        # and every way of getting the arguments wrong is silent. See
-        # _validated_flags for the three concrete cases.
+        # Strict: this command deletes, and every way of getting the
+        # arguments wrong is silent. See _validated_flags for the
+        # three concrete cases.
         present = _validated_flags(args, valued=("domain-slug",), boolean=("apply",))
         domain_slug = _required_flag(args, "domain-slug")
         token = _snapshot_token()
@@ -3975,14 +3584,6 @@ def main() -> int:
         return _run_pre_bootstrap(args[1:])
     if args[:1] == ["select-capacity"]:
         return _select_capacity(args[1:])
-    if args[:1] == ["server-poweroff"]:
-        return _server_poweroff(args[1:])
-    if args[:1] == ["snapshot-create"]:
-        return _snapshot_create(args[1:])
-    if args[:1] == ["snapshot-resolve"]:
-        return _snapshot_resolve(args[1:])
-    if args[:1] == ["snapshot-prune"]:
-        return _snapshot_prune(args[1:])
     if args[:1] == ["snapshot-purge"]:
         return _snapshot_purge(args[1:])
     if args[:1] == ["run-pipeline"]:
@@ -4025,17 +3626,9 @@ def main() -> int:
         "check; reads HCLOUD_TOKEN + optional SERVER_PREFERENCES env, walks "
         "<type>:<location> preference list, rewrites server_type+server_location "
         "in PATH to first available pair; rc=2 if every preference is out of stock), "
-        "server-poweroff --server-id N (graceful ACPI shutdown polled to status=off, "
-        "hard poweroff as fallback; env: HCLOUD_TOKEN), "
-        "snapshot-create --server-id N --domain-slug SLUG --timestamp TS "
-        "[--epoch FINGERPRINT] [--server-type TYPE] (labelled Hetzner disk snapshot, "
-        "waits until available; emits SNAPSHOT_IMAGE_ID/_DISK_GB/_ARCH on stdout), "
-        "snapshot-resolve --domain-slug SLUG [--expect-epoch FINGERPRINT] "
-        "(newest restorable snapshot; rc=0 found, rc=1 none — build fresh, rc=2 lookup failed), "
-        "snapshot-prune --domain-slug SLUG [--keep 2] [--apply] "
-        "(drop all but the newest N; dry-run unless --apply), "
         "snapshot-purge --domain-slug SLUG [--apply] "
-        "(delete EVERY snapshot of one stack, for destroy-all; dry-run unless --apply), "
+        "(delete every leftover Hetzner disk snapshot of one stack, for destroy-all; "
+        "dry-run unless --apply; env: HCLOUD_TOKEN), "
         "run-pipeline (top-level deploy entry; reads tofu state + "
         "config.tfvars; optional env: SSH_PRIVATE_KEY_CONTENT, "
         "GH_MIRROR_TOKEN, GH_MIRROR_REPOS, DOCKERHUB_USER, DOCKERHUB_TOKEN, "

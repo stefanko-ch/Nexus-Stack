@@ -21,7 +21,7 @@
 # gets a separate generated password.
 #
 # Data in the milvus-data volume (vectors, indexes, etcd metadata), which
-# survives a restart and the snapshot lifecycle, not a rebuild teardown.
+# survives a restart, not a teardown.
 # =============================================================================
 
 x-milvus-image: &milvus-image ${IMAGE_MILVUS:-milvusdb/milvus:v2.6.26}

@@ -49,5 +49,4 @@ AnythingLLM can be switched to multi-user mode in its settings, with its own adm
 
 Documents, vectors, chats and settings are in `anythingllm-storage`.
 
-- **`rebuild` (default): they do not survive a teardown.** AnythingLLM is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** AnythingLLM is not in the R2 backup list.

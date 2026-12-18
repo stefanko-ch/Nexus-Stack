@@ -14,13 +14,14 @@ and the smoke check marks it ``RESTARTING`` — but the operator sees
 cause is a major mismatch and the fix is a dump/restore rather than a
 retry. This closes that gap by checking before anything starts (#734).
 
-**Only the snapshot lifecycle can reach it.** A ``rebuild`` teardown
-destroys the data directory with the server, so the database is recreated
-from the application's own migrations and a major bump is free. A
-``snapshot`` teardown preserves it physically in the Hetzner disk image,
-where it outlives the image tag that wrote it. The six databases in
-``s3_restore``'s ``PostgresDumpTarget`` list are a third path again:
-``pg_dump``/``pg_restore`` is logical and crosses majors on its own.
+**Normally it finds nothing.** A teardown destroys the data directory
+with the server, so the database is recreated from the application's own
+migrations and a major bump is free. The databases in ``s3_restore``'s
+``PostgresDumpTarget`` list come back through ``pg_dump``/``pg_restore``,
+which is logical and crosses majors on its own. The check was written for
+the removed snapshot lifecycle, whose disk images carried data directories
+past the image tag that wrote them; it stays as a guard for a data
+directory that reaches the server some other way, such as by hand.
 
 **Where PG_VERSION lives depends on the major**, which is why the scan
 looks in four places rather than one. Up to 17 the image mounts
@@ -478,12 +479,6 @@ def format_failure(mismatches: tuple[Mismatch, ...]) -> str:
             if m.is_bind
             else f"        docker volume rm {target}"
         )
-    out += [
-        "",
-        "   Reached only under the snapshot lifecycle — a rebuild teardown",
-        "   drops the volume with the server, so the same bump is free there.",
-        "   See docs/admin-guides/snapshot-lifecycle.md.",
-    ]
     return "\n".join(out)
 
 

@@ -1555,12 +1555,13 @@ resource "hcloud_server" "main" {
     managed_by  = "opentofu"
   }
 
-  # cloud-init runs on EVERY first boot of an instance — including a
-  # server created from a disk snapshot, because Hetzner assigns a new
-  # instance-id and cloud-init re-runs its PER_INSTANCE modules. The
-  # heavy provisioning below must therefore be guarded, or a
-  # snapshot-restored server would redo `apt-get upgrade` and the
-  # Docker install it already carries on disk.
+  # The guard and the two markers below were written for the removed
+  # snapshot lifecycle, whose servers booted from a disk image that had
+  # already been provisioned. Every server is now built from the base
+  # image, so the heavy path always runs; the guard is left in place
+  # because the readiness gate depends on the tmpfs marker, and
+  # simplifying it means changing user_data, which wants its own
+  # spin-up test.
   #
   # Two markers, deliberately on different filesystems:
   #
@@ -1717,15 +1718,12 @@ resource "hcloud_server" "main" {
 
   # image / user_data / server_type / location are create-only.
   #
-  # Without this, a snapshot-restored server is one rebuild spin-up away
-  # from destruction: spin-up.yml supplies the base image through its
-  # `inputs.server_image || 'ubuntu-26.04'` fallback — not a hardcode,
-  # but the same effect when nothing overrides it — and select-capacity
-  # rewrites server_type/location,
-  # so tofu would plan a REPLACEMENT of the live server and take every
-  # stack's data with it. image and user_data are ForceNew on
-  # hcloud_server, which makes that a silent data-loss path rather than
-  # a diff someone notices.
+  # Without this, a spin-up against a running server could destroy it:
+  # select-capacity rewrites server_type/location on every run, and a
+  # changed user_data or image would do the same. All four are ForceNew
+  # on hcloud_server, so tofu would plan a REPLACEMENT of the live server
+  # and take every stack's data with it — a silent data-loss path rather
+  # than a diff someone notices.
   #
   # This costs nothing operationally: the documented resize flow
   # (docs/admin-guides/server-resize.md) is teardown -> set SERVER_TYPE

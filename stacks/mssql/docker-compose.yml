@@ -12,8 +12,8 @@
 # handed out.
 #
 # Telemetry (customer feedback) is switched off in mssql.conf before the
-# server starts. Databases in the mssql-data volume, which survives a restart
-# and the snapshot lifecycle, not a rebuild teardown.
+# server starts. Databases in the mssql-data volume, which survives a
+# restart, not a teardown.
 # =============================================================================
 
 services:

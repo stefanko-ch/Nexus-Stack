@@ -33,18 +33,18 @@ Open WebUI connects to both `app-network` (for Cloudflare Tunnel access) and `ol
 
 ### Data Storage
 
-| Location | Content | Survives a rebuild teardown |
+| Location | Content | Survives a teardown |
 |--------|---------|---|
 | `ollama-data` (Docker volume) | Downloaded LLM models | No — pull them again |
 | `/mnt/nexus-data/open-webui` (bind mount) | Conversation history, uploads, user accounts, settings | Yes, backed up to R2 |
 
-Open WebUI's data used to live in the Docker volume `open-webui-data`, which every rebuild teardown destroyed. On a server that still has that volume (snapshot lifecycle), the first spin-up after the change copies it into the new directory once.
+Open WebUI's data used to live in the Docker volume `open-webui-data`, which every teardown destroyed. On a server that still has that volume, the first spin-up after the change copies it into the new directory once.
 
 ### Credentials
 
 Open WebUI creates an admin on first start: the stack user's email (on a class stack, the student's), else `ADMIN_EMAIL`, with a generated password. Both are in Infisical, folder `open-webui`, as `OPEN_WEBUI_USERNAME` and `OPEN_WEBUI_PASSWORD`. Sign-up is disabled; the admin can add users in the admin panel.
 
-Open WebUI creates the admin only while it has no users, and the R2 restore brings existing users back, so the rebuild teardown keeps the password and the session key (`WEBUI_SECRET_KEY`) rather than regenerating them.
+Open WebUI creates the admin only while it has no users, and the R2 restore brings existing users back, so the teardown keeps the password and the session key (`WEBUI_SECRET_KEY`) rather than regenerating them.
 
 Until v0.12.5 in this stack, sign-up was open and the first person to register became admin.
 

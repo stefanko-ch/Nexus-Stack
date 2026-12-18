@@ -2655,9 +2655,8 @@ def test_the_ci_certificate_is_replaced_when_its_key_is_gone_or_does_not_match()
 
 def test_the_ci_trust_bundle_is_rebuilt_on_every_run() -> None:
     """The system CA store is not static: an update adds roots and
-    withdraws others. On the snapshot lifecycle this directory outlives
-    many such updates, so a bundle kept merely because it exists is a
-    trust store frozen at whenever CI was first enabled."""
+    withdraws others, so a bundle kept merely because it exists would be
+    a trust store frozen at whenever it was first written."""
     script = _ensure_data_dirs_script()
 
     guards = [

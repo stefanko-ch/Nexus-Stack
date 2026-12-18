@@ -33,7 +33,7 @@ import {
   forgeConfig, forgeErrorMessage, forgeErrorStatus, forgeFetch, forgeHeaders,
   listWorkflowRunsUntil, repoApiUrl,
 } from './_utils/forge.js';
-import { ALL_SPINUP_WORKFLOWS, ALL_TEARDOWN_WORKFLOWS } from './_utils/workflow-selection.js';
+import { SPINUP_WORKFLOW, TEARDOWN_WORKFLOW } from './_utils/workflow-selection.js';
 
 // How far back to look for a lifecycle run: ten pages are a thousand runs on
 // GitHub and five hundred on Forgejo. Reached only when no lifecycle run is
@@ -113,18 +113,16 @@ export async function onRequestGet(context) {
     });
   }
 
-  // Workflow file paths (more reliable than name matching).
-  //
-  // The two lifecycle entries are LISTS because a stack may be on either
-  // pair — see _utils/workflow-selection.js. Substring matching does not
-  // cover this on its own: 'spin-up-snapshot.yml'.includes('spin-up.yml')
-  // is false, so the snapshot runs would fall through to name matching
-  // and detection would depend on the workflow's display name.
+  // Workflow file paths (more reliable than name matching). Runs of the
+  // removed snapshot pair (spin-up-snapshot.yml, teardown-snapshot.yml)
+  // still sit in a stack's run history; their paths match nothing here,
+  // and they are classified by display name like any other run whose path
+  // is not listed.
   const WORKFLOW_PATHS = {
     initialSetup: ['initial-setup.yaml'],
     setup: ['setup-control-plane.yaml'],
-    spinUp: ALL_SPINUP_WORKFLOWS,
-    teardown: ALL_TEARDOWN_WORKFLOWS,
+    spinUp: [SPINUP_WORKFLOW],
+    teardown: [TEARDOWN_WORKFLOW],
     destroy: ['destroy-all.yml']
   };
   const matchesPath = (path, candidates) => candidates.some((c) => path.includes(c));

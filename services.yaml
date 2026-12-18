@@ -102,7 +102,7 @@ services:
     category: "ai-ml"
     website: "https://anythingllm.com"
     description: "Chat with your documents: RAG workspaces, agents and an API, on local or hosted models."
-    long_description: "AnythingLLM turns uploaded documents into chat workspaces: files are split, embedded with its built-in model and stored in a built-in vector database, and answers cite their sources. Agents, web browsing and a developer API come with it. This stack is preset for the Ollama stack (ollama:11434, model llama3.2, which has to be pulled in Ollama first); any other provider can be chosen in the settings. Next to Open Notebook and Dify it is the quickest way from a folder of PDFs to a chat over them. The instance is password-protected (Infisical → folder `anythingllm`). Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "AnythingLLM turns uploaded documents into chat workspaces: files are split, embedded with its built-in model and stored in a built-in vector database, and answers cite their sources. Agents, web browsing and a developer API come with it. This stack is preset for the Ollama stack (ollama:11434, model llama3.2, which has to be pulled in Ollama first); any other provider can be chosen in the settings. Next to Open Notebook and Dify it is the quickest way from a folder of PDFs to a chat over them. The instance is password-protected (Infisical → folder `anythingllm`). Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "mintplexlabs/anythingllm:1.19.0"
 
   apicurio:
@@ -136,7 +136,7 @@ services:
     category: "databases"
     website: "https://arcadedb.com"
     description: "Multi-model database for graphs, documents, key-value and time series, queried with SQL, Cypher or Gremlin."
-    long_description: "ArcadeDB keeps graphs, documents, key-value pairs and time series in one engine and answers SQL, Cypher, Gremlin and GraphQL against the same data, so one graph can be queried in several languages side by side. Studio, the web UI, has a query editor and a graph view. Log in as nexus-arcadedb with the password from Infisical (folder `arcadedb`); it has admin rights on every database and starts with an empty `nexus` database. Creating further databases is a server command only root may run; root's password is in the same folder. In-cluster at http://arcadedb:2480. Data in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "ArcadeDB keeps graphs, documents, key-value pairs and time series in one engine and answers SQL, Cypher, Gremlin and GraphQL against the same data, so one graph can be queried in several languages side by side. Studio, the web UI, has a query editor and a graph view. Log in as nexus-arcadedb with the password from Infisical (folder `arcadedb`); it has admin rights on every database and starts with an empty `nexus` database. Creating further databases is a server command only root may run; root's password is in the same folder. In-cluster at http://arcadedb:2480. Data in Docker volumes, which survive a restart, not a teardown."
     image: "arcadedata/arcadedb:26.10.2"
 
   baserow:
@@ -146,7 +146,7 @@ services:
     category: "low-code"
     website: "https://baserow.io"
     description: "No-code database: spreadsheet-like tables with linked records, forms and views, plus a REST API."
-    long_description: "Baserow gives a PostgreSQL database a spreadsheet interface: linked records, lookups, formulas, forms, kanban, calendar and gallery views, and a REST API for every table, as an open-source alternative to Airtable next to NocoDB. Baserow makes the first account to sign up its admin, so on the first start the stack claims that account with the stack user's email and a generated password from Infisical (folder `baserow`) and switches new sign-ups off; further users are invited from the admin panel. The all-in-one image runs its own PostgreSQL and Redis; uploads stay on disk, no S3. Data in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Baserow gives a PostgreSQL database a spreadsheet interface: linked records, lookups, formulas, forms, kanban, calendar and gallery views, and a REST API for every table, as an open-source alternative to Airtable next to NocoDB. Baserow makes the first account to sign up its admin, so on the first start the stack claims that account with the stack user's email and a generated password from Infisical (folder `baserow`) and switches new sign-ups off; further users are invited from the admin panel. The all-in-one image runs its own PostgreSQL and Redis; uploads stay on disk, no S3. Data in a Docker volume, which survives a restart, not a teardown."
     image: "baserow/baserow:2.4.1"
 
   big-agi:
@@ -166,7 +166,7 @@ services:
     category: "knowledge"
     website: "https://www.bookstackapp.com"
     description: "Documentation wiki organised as shelves, books, chapters and pages."
-    long_description: "BookStack is a wiki with a fixed structure: shelves hold books, books hold chapters and pages. It has a WYSIWYG and a Markdown editor, page revisions, full-text search, templates, draw.io diagrams and role-based permissions down to single pages. For course handbooks and team documentation that should read like a book rather than a web of links. Log in with the stack user's email and the password from Infisical (folder `bookstack`); the image's default admin@admin.com account is replaced on the first start, and the container stops rather than come up with it. Content in MariaDB and uploads in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "BookStack is a wiki with a fixed structure: shelves hold books, books hold chapters and pages. It has a WYSIWYG and a Markdown editor, page revisions, full-text search, templates, draw.io diagrams and role-based permissions down to single pages. For course handbooks and team documentation that should read like a book rather than a web of links. Log in with the stack user's email and the password from Infisical (folder `bookstack`); the image's default admin@admin.com account is replaced on the first start, and the container stops rather than come up with it. Content in MariaDB and uploads in Docker volumes, which survive a restart, not a teardown."
     image: "linuxserver/bookstack:26.09.2"
     support_images:
       bookstack-mariadb: "mariadb:11.8.9"
@@ -178,7 +178,7 @@ services:
     category: "db-management"
     website: "https://www.bytebase.com"
     description: "Database schema changes as reviewed, versioned work: SQL review, change plans and approval flows."
-    long_description: "Bytebase brings code review to database changes. A change is a plan with one or more SQL statements, checked by SQL review rules (naming, missing WHERE, dropping columns and more) before it runs, rolled out per environment, and recorded with its author, so every schema has a history. It manages PostgreSQL, MySQL, ClickHouse, MongoDB and more, so the databases already running here can be added as instances. The workspace admin is the stack user's email with a generated password (Infisical → folder `bytebase`), claimed by bytebase-init before anyone else can sign up. Bytebase's own state lives in a dedicated PostgreSQL in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Bytebase brings code review to database changes. A change is a plan with one or more SQL statements, checked by SQL review rules (naming, missing WHERE, dropping columns and more) before it runs, rolled out per environment, and recorded with its author, so every schema has a history. It manages PostgreSQL, MySQL, ClickHouse, MongoDB and more, so the databases already running here can be added as instances. The workspace admin is the stack user's email with a generated password (Infisical → folder `bytebase`), claimed by bytebase-init before anyone else can sign up. Bytebase's own state lives in a dedicated PostgreSQL in a Docker volume, which survives a restart, not a teardown."
     image: "bytebase/bytebase:3.24.1"
     support_images:
       bytebase-db: "postgres:17-alpine"
@@ -251,7 +251,7 @@ services:
     category: "streaming"
     website: "https://conduit.io"
     description: "Data streaming and CDC pipelines in a single Go binary, with a web UI and HTTP API."
-    long_description: "Conduit moves data between systems in real time: a pipeline reads from a source connector (PostgreSQL CDC, Kafka, S3, files or a generator), runs processors, and writes to a destination. It is one small Go binary, a light alternative to Kafka Connect, Debezium Server or NiFi for straightforward pipelines. Pipelines are YAML files in the stack directory, read at start; a demo pipeline (generator to log) runs without any other stack. Every API call and the web UI need the token from Infisical (folder `conduit`). Connector positions live in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Conduit moves data between systems in real time: a pipeline reads from a source connector (PostgreSQL CDC, Kafka, S3, files or a generator), runs processors, and writes to a destination. It is one small Go binary, a light alternative to Kafka Connect, Debezium Server or NiFi for straightforward pipelines. Pipelines are YAML files in the stack directory, read at start; a demo pipeline (generator to log) runs without any other stack. Every API call and the web UI need the token from Infisical (folder `conduit`). Connector positions live in a Docker volume, which survives a restart, not a teardown."
     image: "ghcr.io/conduitio/conduit:v0.21.2"
 
   crawl4ai:
@@ -311,7 +311,7 @@ services:
     category: "analytics"
     website: "https://datasette.io"
     description: "Explore and publish SQLite databases in the browser: table browsing, facets, SQL queries and a JSON API."
-    long_description: "Datasette turns SQLite files into a website: every table gets a browsable, filterable view with facets, every query a shareable URL, and everything a JSON and CSV API. It is the quickest way to look at a dataset someone hands over, or to give a notebook's results a read-only front end. sqlite-utils is in the image, so CSV and JSON load into a database with one command. Every *.db file in the data volume is served, read-only; a new file appears after a restart. Datasette has no accounts, so Cloudflare Access is the only gate. The image is built here from python:slim, for amd64 and arm64. The volume survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Datasette turns SQLite files into a website: every table gets a browsable, filterable view with facets, every query a shareable URL, and everything a JSON and CSV API. It is the quickest way to look at a dataset someone hands over, or to give a notebook's results a read-only front end. sqlite-utils is in the image, so CSV and JSON load into a database with one command. Every *.db file in the data volume is served, read-only; a new file appears after a restart. Datasette has no accounts, so Cloudflare Access is the only gate. The image is built here from python:slim, for amd64 and arm64. The volume survives a restart, not a teardown."
     image: "nexus-datasette:0.65.5"
 
   debezium:
@@ -360,7 +360,7 @@ services:
     category: "low-code"
     website: "https://directus.io"
     description: "Turns a SQL database into REST and GraphQL APIs with an admin app, roles and automations."
-    long_description: "Directus serves every table of a SQL database as a REST and GraphQL API and adds an admin app for browsing and editing the data, roles and permissions down to single fields, flows for automations and dashboards. Here it manages its own PostgreSQL. Log in with the stack user's email and the password from Infisical (folder `directus`); public registration is off. Directus is under the Monospace Sustainable Core License, not an OSI licence, which permits internal and educational use; its core tier sends anonymous telemetry, including the public URL, which cannot be switched off. Data in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Directus serves every table of a SQL database as a REST and GraphQL API and adds an admin app for browsing and editing the data, roles and permissions down to single fields, flows for automations and dashboards. Here it manages its own PostgreSQL. Log in with the stack user's email and the password from Infisical (folder `directus`); public registration is off. Directus is under the Monospace Sustainable Core License, not an OSI licence, which permits internal and educational use; its core tier sends anonymous telemetry, including the public URL, which cannot be switched off. Data in Docker volumes, which survive a restart, not a teardown."
     image: "directus/directus:12.5.1"
     support_images:
       directus-db: "postgres:17-alpine"
@@ -395,7 +395,7 @@ services:
     category: "databases"
     website: "https://www.dragonflydb.io"
     description: "Redis-compatible in-memory data store with a multi-threaded engine."
-    long_description: "DragonflyDB answers the Redis and Memcached APIs with a multi-threaded engine, so existing Redis clients, commands and data types work unchanged; next to the valkey stack it compares engines rather than APIs. Log in as nexus-dragonfly with the password from Infisical (folder `dragonfly`); the built-in default user is switched off, so a client without credentials is refused. Internal only, at redis://dragonfly:6379. Licensed under the Business Source License 1.1, which is not an OSI licence. Snapshots in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "DragonflyDB answers the Redis and Memcached APIs with a multi-threaded engine, so existing Redis clients, commands and data types work unchanged; next to the valkey stack it compares engines rather than APIs. Log in as nexus-dragonfly with the password from Infisical (folder `dragonfly`); the built-in default user is switched off, so a client without credentials is refused. Internal only, at redis://dragonfly:6379. Licensed under the Business Source License 1.1, which is not an OSI licence. Snapshots in a Docker volume, which survives a restart, not a teardown."
     image: "docker.dragonflydb.io/dragonflydb/dragonfly:v2.0.2"
 
   drawio:
@@ -415,7 +415,7 @@ services:
     category: "analytics"
     website: "https://www.dremio.com"
     description: "Lakehouse query engine: SQL over object storage, Iceberg catalogs and databases, with a web UI."
-    long_description: "Dremio queries data where it lies, object storage such as Garage or SeaweedFS, Iceberg catalogs such as Nessie, relational databases and files, through one SQL layer with a web editor, a semantic layer of virtual datasets, and reflections that accelerate repeated queries. Next to Trino it is the option with its own UI and semantic layer, and it pairs naturally with the Nessie stack. Single node, with JDBC/ODBC on 31010 and Arrow Flight on 32010 inside the stack. It needs at least 4 GB of memory, so the container gets 5 GB. The admin (nexus-admin) is created on first start (Infisical → folder `dremio`). Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Dremio queries data where it lies, object storage such as Garage or SeaweedFS, Iceberg catalogs such as Nessie, relational databases and files, through one SQL layer with a web editor, a semantic layer of virtual datasets, and reflections that accelerate repeated queries. Next to Trino it is the option with its own UI and semantic layer, and it pairs naturally with the Nessie stack. Single node, with JDBC/ODBC on 31010 and Arrow Flight on 32010 inside the stack. It needs at least 4 GB of memory, so the container gets 5 GB. The admin (nexus-admin) is created on first start (Infisical → folder `dremio`). Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "dremio/dremio-oss:26.0.5"
 
   duckdb:
@@ -440,7 +440,7 @@ services:
     category: "data-quality"
     website: "https://www.entropy-data.com"
     description: "Registry and marketplace for data products and data contracts (ODCS), formerly Data Contract Manager. Proprietary licence, not open source."
-    long_description: "Entropy Data, formerly Data Contract Manager, is the web registry for data products and the data contracts between them in the Open Data Contract Standard, from the makers of datacontract.com: teams publish data products with their output ports, consumers request access, and each agreement is a contract the Data Contract CLI can test. Create your account on the first visit; signing up accepts Entropy Data's terms of use, so the stack does not do it for you, and the stack user's email gets the Admin Console. In the Community Edition every user can edit every data product and contract. Mail goes to a Mailpit inside the stack. Proprietary Community License, not an OSI licence. Data in PostgreSQL with pgvector in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Entropy Data, formerly Data Contract Manager, is the web registry for data products and the data contracts between them in the Open Data Contract Standard, from the makers of datacontract.com: teams publish data products with their output ports, consumers request access, and each agreement is a contract the Data Contract CLI can test. Create your account on the first visit; signing up accepts Entropy Data's terms of use, so the stack does not do it for you, and the stack user's email gets the Admin Console. In the Community Edition every user can edit every data product and contract. Mail goes to a Mailpit inside the stack. Proprietary Community License, not an OSI licence. Data in PostgreSQL with pgvector in a Docker volume, which survives a restart, not a teardown."
     image: "entropydata/entropy-data-ce:2.1.5"
     support_images:
       entropy-data-db: "pgvector/pgvector:0.8.6-pg17"
@@ -453,7 +453,7 @@ services:
     category: "data-quality"
     website: "https://www.evidentlyai.com"
     description: "Data quality, drift and ML model monitoring: reports pushed from Python and plotted over time."
-    long_description: "Evidently computes reports on datasets, such as data quality, data and prediction drift between a reference and a current batch, model metrics and LLM evals, and the service stores them per project and plots them over time. Next to Soda and TestGen, which check data at one point in time, it is the view of how data and models change from batch to batch. Push reports from notebooks or pipelines with RemoteWorkspace('http://evidently:8000', secret=...); writing needs the secret from Infisical (folder `evidently`). The UI has no login, so Cloudflare Access is the gate for reading. Telemetry is off. Data in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Evidently computes reports on datasets, such as data quality, data and prediction drift between a reference and a current batch, model metrics and LLM evals, and the service stores them per project and plots them over time. Next to Soda and TestGen, which check data at one point in time, it is the view of how data and models change from batch to batch. Push reports from notebooks or pipelines with RemoteWorkspace('http://evidently:8000', secret=...); writing needs the secret from Infisical (folder `evidently`). The UI has no login, so Cloudflare Access is the gate for reading. Telemetry is off. Data in a Docker volume, which survives a restart, not a teardown."
     image: "evidently/evidently-service:0.7.23"
 
   excalidraw:
@@ -530,7 +530,7 @@ services:
     category: "streaming"
     website: "https://fluss.apache.org"
     description: "Streaming storage for Flink: columnar log tables and primary-key tables for real-time analytics."
-    long_description: "Apache Fluss stores streams for Flink as columnar log tables, read column by column rather than message by message, and as primary-key tables that a Flink job can look up and update in place. It sits between Kafka and the lakehouse. The flink stack ships the Fluss connector, so a Flink SQL session reaches it with CREATE CATALOG ... WITH ('type' = 'fluss', 'bootstrap.servers' = 'fluss:9123', ...). Clients authenticate with SASL/PLAIN as nexus_fluss (Infisical folder `fluss`). Runs a coordinator server, one tablet server and ZooKeeper. Internal only. Data in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Apache Fluss stores streams for Flink as columnar log tables, read column by column rather than message by message, and as primary-key tables that a Flink job can look up and update in place. It sits between Kafka and the lakehouse. The flink stack ships the Fluss connector, so a Flink SQL session reaches it with CREATE CATALOG ... WITH ('type' = 'fluss', 'bootstrap.servers' = 'fluss:9123', ...). Clients authenticate with SASL/PLAIN as nexus_fluss (Infisical folder `fluss`). Runs a coordinator server, one tablet server and ZooKeeper. Internal only. Data in Docker volumes, which survive a restart, not a teardown."
     image: "apache/fluss:1.0.0"
     support_images:
       fluss-zookeeper: "zookeeper:3.9.4"
@@ -651,7 +651,7 @@ services:
     category: "storage"
     website: "https://gravitino.apache.org"
     description: "Apache Gravitino: one metadata catalog over databases, Iceberg, Hive, Kafka and file sets."
-    long_description: "Apache Gravitino federates metadata: a metalake holds catalogs for PostgreSQL and MySQL, Iceberg, Hudi and Paimon tables, Hive, Kafka topics and file sets, all browsed and managed through one web UI and REST API. Spark, Trino and Flink can query through its connectors. Where Lakekeeper, Nessie and Unity Catalog each serve one format, Gravitino sits above such systems. It runs in simple auth mode, without OAuth or Kerberos, so Cloudflare Access is the gate. Metadata is kept in an embedded H2 database in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Apache Gravitino federates metadata: a metalake holds catalogs for PostgreSQL and MySQL, Iceberg, Hudi and Paimon tables, Hive, Kafka topics and file sets, all browsed and managed through one web UI and REST API. Spark, Trino and Flink can query through its connectors. Where Lakekeeper, Nessie and Unity Catalog each serve one format, Gravitino sits above such systems. It runs in simple auth mode, without OAuth or Kerberos, so Cloudflare Access is the gate. Metadata is kept in an embedded H2 database in a Docker volume, which survives a restart, not a teardown."
     image: "apache/gravitino:1.3.1"
 
   grist:
@@ -661,7 +661,7 @@ services:
     category: "low-code"
     website: "https://www.getgrist.com"
     description: "Spreadsheet with a database underneath: typed columns, references and Python formulas."
-    long_description: "Grist is a spreadsheet whose tables have typed columns, references between tables and formulas written in Python, run in a gVisor sandbox; each document is a SQLite file with its own REST API, and cards, charts and forms are built on the same tables. There is no separate Grist password: Grist trusts the email Cloudflare Access passes in, so the Access login is the Grist login and the stack user is Grist's admin. Uses the open-source gristlabs/grist-oss image; telemetry and the version check are off. Data in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Grist is a spreadsheet whose tables have typed columns, references between tables and formulas written in Python, run in a gVisor sandbox; each document is a SQLite file with its own REST API, and cards, charts and forms are built on the same tables. There is no separate Grist password: Grist trusts the email Cloudflare Access passes in, so the Access login is the Grist login and the stack user is Grist's admin. Uses the open-source gristlabs/grist-oss image; telemetry and the version check are off. Data in a Docker volume, which survives a restart, not a teardown."
     image: "gristlabs/grist-oss:1.7.21"
 
   hasura:
@@ -671,7 +671,7 @@ services:
     category: "dev-tools"
     website: "https://hasura.io"
     description: "Instant GraphQL and REST API over PostgreSQL, with subscriptions, permissions and a web console."
-    long_description: "Hasura generates a GraphQL API from a PostgreSQL schema: queries, mutations and realtime subscriptions for every table, with relationships, filtering and pagination, and REST endpoints for saved queries. Row- and column-level permissions are declared per role. Next to PostgREST, which maps tables to REST, it is the GraphQL option. This stack runs Hasura on its own PostgreSQL, which is also its metadata store; tables created in the console get an API at once. Every request needs the admin secret (Infisical → folder `hasura`), which the console asks for. Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Hasura generates a GraphQL API from a PostgreSQL schema: queries, mutations and realtime subscriptions for every table, with relationships, filtering and pagination, and REST endpoints for saved queries. Row- and column-level permissions are declared per role. Next to PostgREST, which maps tables to REST, it is the GraphQL option. This stack runs Hasura on its own PostgreSQL, which is also its metadata store; tables created in the console get an API at once. Every request needs the admin secret (Infisical → folder `hasura`), which the console asks for. Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "hasura/graphql-engine:v2.51.4"
     support_images:
       hasura-db: "postgres:17-alpine"
@@ -766,7 +766,7 @@ services:
     category: "databases"
     website: "https://jena.apache.org/documentation/fuseki2/"
     description: "RDF triple store with a SPARQL 1.1 endpoint, for knowledge graphs the semantic-web way."
-    long_description: "Apache Jena Fuseki stores RDF triples and answers SPARQL 1.1 queries and updates, with named graphs, a graph store protocol and SHACL validation. Where Neo4j and Memgraph cover property graphs, Fuseki is the RDF/SPARQL side: ontologies, linked data, Wikidata-style queries. A dataset `ds` with a Lucene text index is ready and writable; more are created in the UI, in TDB2. Every endpoint, the UI included, needs a login: nexus-admin with the password from Infisical (folder `jena-fuseki`), as HTTP Basic auth. Datasets persist in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Apache Jena Fuseki stores RDF triples and answers SPARQL 1.1 queries and updates, with named graphs, a graph store protocol and SHACL validation. Where Neo4j and Memgraph cover property graphs, Fuseki is the RDF/SPARQL side: ontologies, linked data, Wikidata-style queries. A dataset `ds` with a Lucene text index is ready and writable; more are created in the UI, in TDB2. Every endpoint, the UI included, needs a login: nexus-admin with the password from Infisical (folder `jena-fuseki`), as HTTP Basic auth. Datasets persist in Docker volumes, which survive a restart, not a teardown."
     image: "secoresearch/fuseki:6.2.0"
 
   jupyter:
@@ -788,7 +788,7 @@ services:
     category: "messaging"
     website: "https://kafka.apache.org"
     description: "Apache Kafka in KRaft mode: the reference event-streaming broker, without ZooKeeper."
-    long_description: "Apache Kafka is the distributed log behind most event-streaming architectures: producers append to partitioned topics, consumer groups read them independently, and data stays for replay. This stack runs one node that is both broker and controller (KRaft mode, no ZooKeeper), sized for teaching with a 512 MB heap. Redpanda, already here, speaks the same protocol; this is the Apache implementation, for courses that want the original and its tooling (kafka-topics.sh, kafka-console-producer.sh in the container). Clients connect to kafka:9092 on app-network. The listener has no authentication, so the stack is internal only. Topic data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Apache Kafka is the distributed log behind most event-streaming architectures: producers append to partitioned topics, consumer groups read them independently, and data stays for replay. This stack runs one node that is both broker and controller (KRaft mode, no ZooKeeper), sized for teaching with a 512 MB heap. Redpanda, already here, speaks the same protocol; this is the Apache implementation, for courses that want the original and its tooling (kafka-topics.sh, kafka-console-producer.sh in the container). Clients connect to kafka:9092 on app-network. The listener has no authentication, so the stack is internal only. Topic data lives in a Docker volume, which survives a restart, not a teardown."
     image: "apache/kafka:4.4.0"
 
   keycloak:
@@ -857,7 +857,7 @@ services:
     category: "data-quality"
     website: "https://marmotdata.io"
     description: "Lightweight data catalog with lineage, search, a glossary and an MCP server."
-    long_description: "Marmot is a data catalog in one Go binary on PostgreSQL: it ingests assets from 70+ sources such as PostgreSQL, Kafka, dbt, Airflow and S3, and adds search, lineage, a glossary, ownership and an MCP server for AI assistants. Next to OpenMetadata it shows the catalog idea at a fraction of the footprint. Marmot starts with admin/admin; on the first start the stack replaces that password with the generated one from Infisical (folder `marmot`), so log in as admin with it. Anonymous browsing and telemetry are off. Data in its own PostgreSQL in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Marmot is a data catalog in one Go binary on PostgreSQL: it ingests assets from 70+ sources such as PostgreSQL, Kafka, dbt, Airflow and S3, and adds search, lineage, a glossary, ownership and an MCP server for AI assistants. Next to OpenMetadata it shows the catalog idea at a fraction of the footprint. Marmot starts with admin/admin; on the first start the stack replaces that password with the generated one from Infisical (folder `marmot`), so log in as admin with it. Anonymous browsing and telemetry are off. Data in its own PostgreSQL in a Docker volume, which survives a restart, not a teardown."
     image: "ghcr.io/marmotdata/marmot:0.11.1"
     support_images:
       marmot-db: "postgres:17-alpine"
@@ -893,7 +893,7 @@ services:
     category: "ai-ml"
     website: "https://milvus.io"
     description: "Vector database for embeddings, with ANN indexes and hybrid dense, sparse and full-text search."
-    long_description: "Milvus stores embeddings in collections with scalar fields and searches them with approximate nearest-neighbour indexes such as HNSW, IVF and DiskANN, including hybrid search over dense, sparse and full-text matches. Next to qdrant, weaviate and chroma it is the one built for scale-out clusters; here it runs as a single standalone node with embedded etcd and local storage, so no MinIO. Log in as nexus-milvus, which has the admin role, with the password from Infisical (folder `milvus`), for example MilvusClient(uri='http://milvus:19530', token='nexus-milvus:<pw>'). Internal only. Data in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Milvus stores embeddings in collections with scalar fields and searches them with approximate nearest-neighbour indexes such as HNSW, IVF and DiskANN, including hybrid search over dense, sparse and full-text matches. Next to qdrant, weaviate and chroma it is the one built for scale-out clusters; here it runs as a single standalone node with embedded etcd and local storage, so no MinIO. Log in as nexus-milvus, which has the admin role, with the password from Infisical (folder `milvus`), for example MilvusClient(uri='http://milvus:19530', token='nexus-milvus:<pw>'). Internal only. Data in a Docker volume, which survives a restart, not a teardown."
     image: "milvusdb/milvus:v2.6.26"
 
   nessie:
@@ -903,7 +903,7 @@ services:
     category: "storage"
     website: "https://projectnessie.org"
     description: "Transactional catalog with Git semantics for Iceberg tables: branches, tags and commits across tables."
-    long_description: "Project Nessie is a catalog that versions a whole lakehouse the way Git versions code: create a branch, change several Iceberg tables on it, and merge them back atomically, or tag a state for reproducible reads. Spark, Flink, Trino and Dremio use it as their catalog at http://nessie:19120/api/v2, each with its own warehouse location; PyIceberg needs Nessie's Iceberg REST endpoint, which needs a warehouse configured first. Next to Lakekeeper and Unity Catalog, the REST catalogs already here, it is the one for branching and multi-table transactions. The web UI shows branches, commits and table contents. Nessie runs without authentication, so Cloudflare Access is the only gate. Its commit history lives in RocksDB in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Project Nessie is a catalog that versions a whole lakehouse the way Git versions code: create a branch, change several Iceberg tables on it, and merge them back atomically, or tag a state for reproducible reads. Spark, Flink, Trino and Dremio use it as their catalog at http://nessie:19120/api/v2, each with its own warehouse location; PyIceberg needs Nessie's Iceberg REST endpoint, which needs a warehouse configured first. Next to Lakekeeper and Unity Catalog, the REST catalogs already here, it is the one for branching and multi-table transactions. The web UI shows branches, commits and table contents. Nessie runs without authentication, so Cloudflare Access is the only gate. Its commit history lives in RocksDB in a Docker volume, which survives a restart, not a teardown."
     image: "ghcr.io/projectnessie/nessie:0.110.0"
 
   odd-platform:
@@ -913,7 +913,7 @@ services:
     category: "data-quality"
     website: "https://opendatadiscovery.org"
     description: "Open Data Discovery catalog: datasets, lineage, owners and data-quality test results in one place."
-    long_description: "The Open Data Discovery Platform is a catalog built on the ODD specification: collectors push metadata from databases, warehouses, BI tools and pipelines, and the platform shows datasets with their lineage, owners, terms and tags, and the results of data-quality tests from Great Expectations, dbt or Soda next to the dataset they test. Log in as nexus-admin with the password from Infisical (folder `odd-platform`); the image's demo accounts are replaced. Collectors reach the ingestion API at http://odd-platform:8080. Data in its own PostgreSQL in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "The Open Data Discovery Platform is a catalog built on the ODD specification: collectors push metadata from databases, warehouses, BI tools and pipelines, and the platform shows datasets with their lineage, owners, terms and tags, and the results of data-quality tests from Great Expectations, dbt or Soda next to the dataset they test. Log in as nexus-admin with the password from Infisical (folder `odd-platform`); the image's demo accounts are replaced. Collectors reach the ingestion API at http://odd-platform:8080. Data in its own PostgreSQL in a Docker volume, which survives a restart, not a teardown."
     image: "ghcr.io/opendatadiscovery/odd-platform:0.29.0"
     support_images:
       odd-platform-db: "postgres:17-alpine"
@@ -1029,7 +1029,7 @@ services:
     category: "databases"
     website: "https://www.oracle.com/database/free/"
     description: "Oracle Database 23ai Free: the full Oracle SQL and PL/SQL dialect, capped at 2 CPUs, 2 GB RAM and 12 GB of data."
-    long_description: "Oracle Database Free is the free edition of Oracle Database 23ai, with the full SQL dialect, PL/SQL, JSON relational duality views and vector search, capped by Oracle at 2 CPUs, 2 GB of memory and 12 GB of user data. Next to the postgres, mysql and mssql stacks it covers the fourth common relational dialect. Log in as nexus_oracle, a schema user in the FREEPDB1 pluggable database, with the password from Infisical (folder `oracle`); SYS and SYSTEM have a separate generated password. Internal only, at oracle:1521/FREEPDB1. The first start creates the database and takes a few minutes. Uses the community image gvenzl/oracle-free; the database is under the Oracle Free Use Terms, not an OSI licence. Data in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Oracle Database Free is the free edition of Oracle Database 23ai, with the full SQL dialect, PL/SQL, JSON relational duality views and vector search, capped by Oracle at 2 CPUs, 2 GB of memory and 12 GB of user data. Next to the postgres, mysql and mssql stacks it covers the fourth common relational dialect. Log in as nexus_oracle, a schema user in the FREEPDB1 pluggable database, with the password from Infisical (folder `oracle`); SYS and SYSTEM have a separate generated password. Internal only, at oracle:1521/FREEPDB1. The first start creates the database and takes a few minutes. Uses the community image gvenzl/oracle-free; the database is under the Oracle Free Use Terms, not an OSI licence. Data in a Docker volume, which survives a restart, not a teardown."
     image: "gvenzl/oracle-free:23.26.3-slim"
 
   phoenix:
@@ -1039,7 +1039,7 @@ services:
     category: "ai-ml"
     website: "https://phoenix.arize.com"
     description: "Tracing and evaluation for LLM applications, on OpenTelemetry."
-    long_description: "Arize Phoenix collects OpenTelemetry traces from LLM applications through the OpenInference instrumentations for LangChain, LlamaIndex, the OpenAI SDK and others, shows each call with its prompt, response, tokens and latency, and runs evaluations and experiments over datasets; next to Langfuse it leans towards evaluation. Authentication is on: log in as admin@localhost with the initial password from Infisical (folder `phoenix`), which Phoenix asks to change at the first login. Applications send traces to http://phoenix:6006/v1/traces with an API key created under Settings. Elastic License 2.0, not an OSI licence; its web analytics are off. Data in SQLite in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Arize Phoenix collects OpenTelemetry traces from LLM applications through the OpenInference instrumentations for LangChain, LlamaIndex, the OpenAI SDK and others, shows each call with its prompt, response, tokens and latency, and runs evaluations and experiments over datasets; next to Langfuse it leans towards evaluation. Authentication is on: log in as admin@localhost with the initial password from Infisical (folder `phoenix`), which Phoenix asks to change at the first login. Applications send traces to http://phoenix:6006/v1/traces with an API key created under Settings. Elastic License 2.0, not an OSI licence; its web analytics are off. Data in SQLite in a Docker volume, which survives a restart, not a teardown."
     image: "arizephoenix/phoenix:version-20.26.1"
 
   rill:
@@ -1049,7 +1049,7 @@ services:
     category: "analytics"
     website: "https://www.rilldata.com"
     description: "Fast BI dashboards on DuckDB: SQL models, metrics views and explorable dashboards in one project."
-    long_description: "Rill builds dashboards straight from data files: sources (Parquet, CSV, S3, PostgreSQL), SQL models on top, a metrics view that defines dimensions and measures, and an explorable dashboard generated from it, all computed by an embedded DuckDB and defined as files in one project. It suits the exploratory side of BI — slicing a dataset in seconds — where Metabase and Superset suit shared reporting. This stack runs Rill Developer, which has no accounts, so Cloudflare Access is the only gate. The project lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown; keep it in Git to outlive one. The image is amd64 only."
+    long_description: "Rill builds dashboards straight from data files: sources (Parquet, CSV, S3, PostgreSQL), SQL models on top, a metrics view that defines dimensions and measures, and an explorable dashboard generated from it, all computed by an embedded DuckDB and defined as files in one project. It suits the exploratory side of BI — slicing a dataset in seconds — where Metabase and Superset suit shared reporting. This stack runs Rill Developer, which has no accounts, so Cloudflare Access is the only gate. The project lives in a Docker volume, which survives a restart, not a teardown; keep it in Git to outlive one. The image is amd64 only."
     image: "rilldata/rill:v0.91.1"
 
   sqlmesh:
@@ -1059,7 +1059,7 @@ services:
     category: "orchestration"
     website: "https://sqlmesh.com"
     description: "SQL transformations with plans, virtual environments and tests — the dbt alternative, with a browser IDE."
-    long_description: "SQLMesh transforms data with SQL or Python models like dbt, but understands the SQL: it computes a plan of what a change affects before applying it, keeps a cheap virtual environment per branch, backfills only what changed, and runs unit tests and audits on models. This stack runs SQLMesh's browser IDE on a project created on first start from the example on DuckDB; PostgreSQL works as a target too. Upstream has marked the browser UI as deprecated in favour of its VS Code extension; it still ships in the pinned version, and the same project works from code-server. The IDE has no accounts, so Cloudflare Access is the only gate. The image is built here from python:slim, for amd64 and arm64. The project volume survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "SQLMesh transforms data with SQL or Python models like dbt, but understands the SQL: it computes a plan of what a change affects before applying it, keeps a cheap virtual environment per branch, backfills only what changed, and runs unit tests and audits on models. This stack runs SQLMesh's browser IDE on a project created on first start from the example on DuckDB; PostgreSQL works as a target too. Upstream has marked the browser UI as deprecated in favour of its VS Code extension; it still ships in the pinned version, and the same project works from code-server. The IDE has no accounts, so Cloudflare Access is the only gate. The image is built here from python:slim, for amd64 and arm64. The project volume survives a restart, not a teardown."
     image: "nexus-sqlmesh:0.236.4"
 
   starrocks:
@@ -1106,7 +1106,7 @@ services:
     category: "analytics"
     website: "https://www.lightdash.com"
     description: "BI on top of dbt: explores, charts and dashboards from the metrics defined in a dbt project."
-    long_description: "Lightdash turns a dbt project into a BI tool: the dimensions and metrics are defined once in the dbt YAML, and explores, charts and dashboards are built on them, so the numbers in a dashboard are the ones the models define. A project connects a warehouse (Postgres, Trino, ClickHouse, Databricks and others) and a dbt project, deployed with the Lightdash CLI or pulled from a Git provider. Next to Metabase and Superset it is the option where the semantic layer lives in code. The admin is created on first start with the stack user's email (Infisical → folder `lightdash`); afterwards only invited users get in. Runs on its own PostgreSQL and its own SeaweedFS (S3) for exports. Data lives in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Lightdash turns a dbt project into a BI tool: the dimensions and metrics are defined once in the dbt YAML, and explores, charts and dashboards are built on them, so the numbers in a dashboard are the ones the models define. A project connects a warehouse (Postgres, Trino, ClickHouse, Databricks and others) and a dbt project, deployed with the Lightdash CLI or pulled from a Git provider. Next to Metabase and Superset it is the option where the semantic layer lives in code. The admin is created on first start with the stack user's email (Infisical → folder `lightdash`); afterwards only invited users get in. Runs on its own PostgreSQL and its own SeaweedFS (S3) for exports. Data lives in Docker volumes, which survive a restart, not a teardown."
     image: "lightdash/lightdash:3.179.0"
     support_images:
       lightdash-db: "postgres:17-alpine"
@@ -1194,7 +1194,7 @@ services:
     category: "db-management"
     website: "https://mathesar.org"
     description: "Spreadsheet-like interface for PostgreSQL: tables, relationships and explorations without SQL."
-    long_description: "Mathesar puts a spreadsheet view on real PostgreSQL schemas: create tables and columns, edit records, follow foreign keys, filter, group and save explorations, all without writing SQL, with PostgreSQL's own roles and permissions underneath. It is for people who should work with data in Postgres but not through a SQL client. It runs on its own PostgreSQL, which is also the first server to create databases on; the shared postgres, paradedb and timescaledb stacks can be connected too. The admin (nexus-admin) is created before the first start (Infisical → folder `mathesar`). Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Mathesar puts a spreadsheet view on real PostgreSQL schemas: create tables and columns, edit records, follow foreign keys, filter, group and save explorations, all without writing SQL, with PostgreSQL's own roles and permissions underneath. It is for people who should work with data in Postgres but not through a SQL client. It runs on its own PostgreSQL, which is also the first server to create databases on; the shared postgres, paradedb and timescaledb stacks can be connected too. The admin (nexus-admin) is created before the first start (Infisical → folder `mathesar`). Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "mathesar/mathesar:0.12.0"
     support_images:
       mathesar-db: "postgres:17-alpine"
@@ -1307,7 +1307,7 @@ services:
     category: "messaging"
     website: "https://mosquitto.org"
     description: "Eclipse Mosquitto MQTT broker for IoT telemetry, internal at mosquitto:1883."
-    long_description: "Mosquitto is the reference MQTT broker: devices publish small messages on hierarchical topics such as factory/line1/temperature, with QoS levels and retained messages, and subscribers receive them. In this stack it is the entry point for IoT pipelines: Node-RED, Redpanda Connect, Conduit or a Python client subscribe and forward the data into Kafka or a database. Anonymous access is off; clients log in as nexus-mosquitto with the password from Infisical (folder `mosquitto`). Internal only. Retained messages persist in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Mosquitto is the reference MQTT broker: devices publish small messages on hierarchical topics such as factory/line1/temperature, with QoS levels and retained messages, and subscribers receive them. In this stack it is the entry point for IoT pipelines: Node-RED, Redpanda Connect, Conduit or a Python client subscribe and forward the data into Kafka or a database. Anonymous access is off; clients log in as nexus-mosquitto with the password from Infisical (folder `mosquitto`). Internal only. Retained messages persist in a Docker volume, which survives a restart, not a teardown."
     image: "eclipse-mosquitto:2.1.2-alpine"
 
   mssql:
@@ -1319,7 +1319,7 @@ services:
     category: "databases"
     website: "https://www.microsoft.com/sql-server"
     description: "Microsoft SQL Server 2025, Developer edition: T-SQL, columnstore and CDC for development and learning."
-    long_description: "SQL Server on Linux with the full feature set of the Developer edition: T-SQL, stored procedures, columnstore indexes, temporal tables and change data capture, licensed for development and test, not production. It is the database many enterprise courses and applications expect. Clients connect to mssql:1433 as nexus-mssql, a sysadmin login created on first start, with the password from Infisical (folder `mssql`); CloudBeaver and Adminer speak T-SQL. Telemetry is switched off and memory is capped at 2 GB. No web UI. Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown. The image is published for amd64 only."
+    long_description: "SQL Server on Linux with the full feature set of the Developer edition: T-SQL, stored procedures, columnstore indexes, temporal tables and change data capture, licensed for development and test, not production. It is the database many enterprise courses and applications expect. Clients connect to mssql:1433 as nexus-mssql, a sysadmin login created on first start, with the password from Infisical (folder `mssql`); CloudBeaver and Adminer speak T-SQL. Telemetry is switched off and memory is capped at 2 GB. No web UI. Data lives in a Docker volume, which survives a restart, not a teardown. The image is published for amd64 only."
     image: "mcr.microsoft.com/mssql/server:2025-CU10-ubuntu-24.04"
 
   mysql:
@@ -1331,7 +1331,7 @@ services:
     category: "databases"
     website: "https://www.mysql.com"
     description: "MySQL 8.4 LTS with binlog in ROW format, ready for Debezium CDC; internal at mysql:3306."
-    long_description: "MySQL is the most widely used open-source relational database and the usual source in change-data-capture exercises. This stack runs the 8.4 LTS line with binary logging on in ROW format, and grants the nexus-mysql user the replication privileges Debezium's MySQL connector needs. Clients connect to mysql:3306 as nexus-mysql, database nexus, with the password from Infisical (folder `mysql`); CloudBeaver and Adminer speak MySQL. The root password is generated as well and not handed out. No web UI. Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "MySQL is the most widely used open-source relational database and the usual source in change-data-capture exercises. This stack runs the 8.4 LTS line with binary logging on in ROW format, and grants the nexus-mysql user the replication privileges Debezium's MySQL connector needs. Clients connect to mysql:3306 as nexus-mysql, database nexus, with the password from Infisical (folder `mysql`); CloudBeaver and Adminer speak MySQL. The root password is generated as well and not handed out. No web UI. Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "mysql:8.4.13"
 
   n8n:
@@ -1354,7 +1354,7 @@ services:
     category: "messaging"
     website: "https://nats.io"
     description: "Lightweight messaging with JetStream persistence, internal at nats:4222."
-    long_description: "NATS is one small server for publish/subscribe, request/reply and, with JetStream, persistent streams, a key-value store and an object store. It is the light counterpart to Kafka for messaging between services, and quick to teach: subjects instead of topics, no partitions to plan. Clients log in as nexus-nats with the password from Infisical (folder `nats`). Internal only. JetStream data persists in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "NATS is one small server for publish/subscribe, request/reply and, with JetStream, persistent streams, a key-value store and an object store. It is the light counterpart to Kafka for messaging between services, and quick to teach: subjects instead of topics, no partitions to plan. Clients log in as nexus-nats with the password from Infisical (folder `nats`). Internal only. JetStream data persists in a Docker volume, which survives a restart, not a teardown."
     image: "nats:2.15.2-alpine"
 
   neo4j:
@@ -1405,7 +1405,7 @@ services:
     category: "low-code"
     website: "https://nodered.org"
     description: "Flow-based low-code programming for IoT and integrations: MQTT, HTTP, Kafka and databases."
-    long_description: "Node-RED wires nodes together in the browser: an MQTT input, a function, a Kafka or database output. It is a common way to teach event-driven integration and pairs with the Mosquitto stack for IoT pipelines. The editor runs arbitrary JavaScript, so it has a login: nexus-admin with the password from Infisical (folder `node-red`). Usage diagnostics and the update check are off. Flows, credentials and installed nodes live in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Node-RED wires nodes together in the browser: an MQTT input, a function, a Kafka or database output. It is a common way to teach event-driven integration and pairs with the Mosquitto stack for IoT pipelines. The editor runs arbitrary JavaScript, so it has a login: nexus-admin with the password from Infisical (folder `node-red`). Usage diagnostics and the update check are off. Flows, credentials and installed nodes live in a Docker volume, which survives a restart, not a teardown."
     image: "nodered/node-red:5.0.9"
 
   nussknacker:
@@ -1437,7 +1437,7 @@ services:
     category: "dev-tools"
     website: "https://openbao.org"
     description: "Secrets management, the open-source fork of HashiCorp Vault: KV secrets, dynamic credentials, encryption as a service."
-    long_description: "OpenBao is the Linux Foundation fork of HashiCorp Vault. It stores secrets with versions, issues short-lived database credentials, encrypts data as a service (transit) and controls all of it with policies and tokens, through a web UI, a CLI and an HTTP API. Infisical remains the stack's own secret store; OpenBao is the place to learn how production systems handle secrets. Not dev mode: storage is persistent and a static seal key generated per deployment unseals it on every start. Log in with the userpass method as nexus-admin, password from Infisical (folder `openbao`); a KV v2 engine is mounted at secret/. Data persists in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "OpenBao is the Linux Foundation fork of HashiCorp Vault. It stores secrets with versions, issues short-lived database credentials, encrypts data as a service (transit) and controls all of it with policies and tokens, through a web UI, a CLI and an HTTP API. Infisical remains the stack's own secret store; OpenBao is the place to learn how production systems handle secrets. Not dev mode: storage is persistent and a static seal key generated per deployment unseals it on every start. Log in with the userpass method as nexus-admin, password from Infisical (folder `openbao`); a KV v2 engine is mounted at secret/. Data persists in a Docker volume, which survives a restart, not a teardown."
     image: "openbao/openbao:2.7.2"
 
   openmetadata:
@@ -1461,7 +1461,7 @@ services:
     category: "dev-tools"
     website: "https://posit.co/products/open-source/rstudio-server/"
     description: "RStudio Server: the browser IDE for R, with console, editor, plots and package manager."
-    long_description: "RStudio Server brings the R IDE to the browser: console, editor, plots, environment and package manager, in the Rocker project's build. Statistics and data-science courses are often taught in R, and the stack had Python IDEs but none for R; Shiny apps written here can be deployed to the Shiny stack. The login is nexus-rstudio with the password from Infisical (folder `rstudio`). The home directory, with projects and the user's R packages, lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "RStudio Server brings the R IDE to the browser: console, editor, plots, environment and package manager, in the Rocker project's build. Statistics and data-science courses are often taught in R, and the stack had Python IDEs but none for R; Shiny apps written here can be deployed to the Shiny stack. The login is nexus-rstudio with the password from Infisical (folder `rstudio`). The home directory, with projects and the user's R packages, lives in a Docker volume, which survives a restart, not a teardown."
     image: "rocker/rstudio:4.6.2"
 
   rustfs:
@@ -1529,7 +1529,7 @@ services:
     category: "databases"
     website: "https://www.paradedb.com"
     description: "PostgreSQL with full-text search (BM25) and fast analytics, plus pgvector for hybrid search."
-    long_description: "ParadeDB is PostgreSQL 18 with the pg_search extension: a bm25 index gives relevance-ranked full-text search, fuzzy and phrase matching, highlighting and faceted aggregates in plain SQL, and pgvector ships alongside, so keyword and vector search combine in one query. Next to OpenSearch and Meilisearch, which need data copied in and kept in sync, ParadeDB searches the tables where the data already lives, transactionally. Every Postgres client in the stack connects unchanged at paradedb:5432 as nexus-paradedb with the password from Infisical (folder `paradedb`). No web UI. Data lives in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "ParadeDB is PostgreSQL 18 with the pg_search extension: a bm25 index gives relevance-ranked full-text search, fuzzy and phrase matching, highlighting and faceted aggregates in plain SQL, and pgvector ships alongside, so keyword and vector search combine in one query. Next to OpenSearch and Meilisearch, which need data copied in and kept in sync, ParadeDB searches the tables where the data already lives, transactionally. Every Postgres client in the stack connects unchanged at paradedb:5432 as nexus-paradedb with the password from Infisical (folder `paradedb`). No web UI. Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "paradedb/paradedb:0.26.5-pg18"
 
   pg-ducklake:
@@ -1645,7 +1645,7 @@ services:
     category: "messaging"
     website: "https://www.rabbitmq.com"
     description: "Message broker with queues, exchanges and a management UI; AMQP internal at rabbitmq:5672."
-    long_description: "RabbitMQ is the queue-based broker next to the log-based Kafka and Redpanda: work queues, routing through direct, topic and fanout exchanges, acknowledgements and dead-letter queues. Teaching the difference between a queue and a log needs both. The management UI and its HTTP API are behind the tunnel; AMQP is on rabbitmq:5672 inside the stack. The guest user only works from localhost, so the stack creates nexus-rabbitmq with the password from Infisical (folder `rabbitmq`). Queues and users live in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "RabbitMQ is the queue-based broker next to the log-based Kafka and Redpanda: work queues, routing through direct, topic and fanout exchanges, acknowledgements and dead-letter queues. Teaching the difference between a queue and a log needs both. The management UI and its HTTP API are behind the tunnel; AMQP is on rabbitmq:5672 inside the stack. The guest user only works from localhost, so the stack creates nexus-rabbitmq with the password from Infisical (folder `rabbitmq`). Queues and users live in a Docker volume, which survives a restart, not a teardown."
     image: "rabbitmq:4.4.0-management-alpine"
 
   ray:
@@ -1841,7 +1841,7 @@ services:
     category: "databases"
     website: "https://surrealdb.com"
     description: "Multi-model database for documents, graphs and key-value data, queried with SurrealQL."
-    long_description: "SurrealDB keeps documents, graph relations, key-value and time-series data in one database and queries them with SurrealQL, an SQL dialect with record links and RELATE graph edges instead of join tables. That makes it a compact way to compare data models side by side. Log in as nexus-surrealdb, a root-level user, with the password from Infisical (folder `surrealdb`). Internal only, at ws://surrealdb:8000/rpc for the SDKs and http://surrealdb:8000/sql for plain HTTP. Data in SurrealKV in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "SurrealDB keeps documents, graph relations, key-value and time-series data in one database and queries them with SurrealQL, an SQL dialect with record links and RELATE graph edges instead of join tables. That makes it a compact way to compare data models side by side. Log in as nexus-surrealdb, a root-level user, with the password from Infisical (folder `surrealdb`). Internal only, at ws://surrealdb:8000/rpc for the SDKs and http://surrealdb:8000/sql for plain HTTP. Data in SurrealKV in a Docker volume, which survives a restart, not a teardown."
     image: "surrealdb/surrealdb:v4.0.0"
 
   tempo:
@@ -1855,7 +1855,7 @@ services:
     category: "observability"
     website: "https://grafana.com/oss/tempo/"
     description: "Distributed tracing: Grafana Tempo with an OpenTelemetry Collector, queried from Grafana."
-    long_description: "Grafana Tempo stores distributed traces, and the OpenTelemetry Collector in front of it is the one endpoint applications send OTLP to (tempo-otel-collector:4317 for gRPC, :4318 for HTTP). With Prometheus metrics and Loki logs from the Grafana stack, traces complete the three signals of observability. Grafana is the UI: add a Tempo datasource with the URL http://tempo:3200. Internal only, without authentication. Traces are kept for a week in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Grafana Tempo stores distributed traces, and the OpenTelemetry Collector in front of it is the one endpoint applications send OTLP to (tempo-otel-collector:4317 for gRPC, :4318 for HTTP). With Prometheus metrics and Loki logs from the Grafana stack, traces complete the three signals of observability. Grafana is the UI: add a Tempo datasource with the URL http://tempo:3200. Internal only, without authentication. Traces are kept for a week in a Docker volume, which survives a restart, not a teardown."
     image: "grafana/tempo:2.10.10"
     support_images:
       tempo-otel-collector: "otel/opentelemetry-collector-contrib:0.165.0"
@@ -1895,7 +1895,7 @@ services:
     category: "data-quality"
     website: "https://datakitchen.io/dataops-testgen/"
     description: "Data quality tests generated from data profiles, run on a schedule, with scores per table."
-    long_description: "DataOps TestGen connects to a database (PostgreSQL, Snowflake, Databricks, SQL Server, Redshift, BigQuery and others), profiles every column, generates validation tests from the profile (ranges, patterns, freshness, volume, referential checks), runs them on a schedule and scores each table, with a web UI, a REST API and an MCP server at http://testgen:8530. Next to Soda, whose checks are written by hand, TestGen writes them for you. Log in as nexus-admin with the password from Infisical (folder `testgen`). Its own PostgreSQL holds connections, profiles, tests and results in Docker volumes, which survive the snapshot lifecycle, not a rebuild teardown. Analytics are off."
+    long_description: "DataOps TestGen connects to a database (PostgreSQL, Snowflake, Databricks, SQL Server, Redshift, BigQuery and others), profiles every column, generates validation tests from the profile (ranges, patterns, freshness, volume, referential checks), runs them on a schedule and scores each table, with a web UI, a REST API and an MCP server at http://testgen:8530. Next to Soda, whose checks are written by hand, TestGen writes them for you. Log in as nexus-admin with the password from Infisical (folder `testgen`). Its own PostgreSQL holds connections, profiles, tests and results in Docker volumes, which survive a restart, not a teardown. Analytics are off."
     image: "datakitchen/dataops-testgen:v5.134.0"
     support_images:
       testgen-db: "postgres:17-alpine"
@@ -1958,7 +1958,7 @@ services:
     category: "databases"
     website: "https://valkey.io"
     description: "Redis-compatible in-memory data store: caching, queues, pub/sub and streams."
-    long_description: "Valkey is the open-source fork of Redis, maintained under the Linux Foundation and wire-compatible with it, so every Redis client and redis-cli command works. Keys, hashes, lists, sorted sets, pub/sub and streams make it the usual choice for caching, rate limits, job queues and lightweight event streams. Clients connect to valkey:6379 on app-network as nexus-valkey with the password from Infisical (folder `valkey`); the built-in default user is switched off, and the stack is internal only. Memory is capped at 384 MB with eviction off, so a full store answers with an error instead of dropping keys. Data is persisted with an append-only file in a Docker volume, which survives a restart and the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Valkey is the open-source fork of Redis, maintained under the Linux Foundation and wire-compatible with it, so every Redis client and redis-cli command works. Keys, hashes, lists, sorted sets, pub/sub and streams make it the usual choice for caching, rate limits, job queues and lightweight event streams. Clients connect to valkey:6379 on app-network as nexus-valkey with the password from Infisical (folder `valkey`); the built-in default user is switched off, and the stack is internal only. Memory is capped at 384 MB with eviction off, so a full store answers with an error instead of dropping keys. Data is persisted with an append-only file in a Docker volume, which survives a restart, not a teardown."
     image: "valkey/valkey:9.1.3-alpine"
 
   vector:
@@ -2047,7 +2047,7 @@ services:
     category: "ai-ml"
     website: "https://www.zenml.io"
     description: "MLOps framework: Python pipelines with tracked runs, artifacts, lineage and model versions."
-    long_description: "ZenML records Python pipelines: every run, each step's inputs and outputs with their lineage, and model versions with their metrics, shown in the dashboard. Pipelines run wherever the ZenML client runs, a notebook or code-server, and connect to the server at http://zenml:8080; it can use the mlflow stack as its experiment tracker. The server activates itself on the first start with nexus-admin and the password from Infisical (folder `zenml`), so no visitor can claim it. Built here from the PyPI release because the published server images are amd64 only; analytics are off. Data in SQLite in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "ZenML records Python pipelines: every run, each step's inputs and outputs with their lineage, and model versions with their metrics, shown in the dashboard. Pipelines run wherever the ZenML client runs, a notebook or code-server, and connect to the server at http://zenml:8080; it can use the mlflow stack as its experiment tracker. The server activates itself on the first start with nexus-admin and the password from Infisical (folder `zenml`), so no visitor can claim it. Built here from the PyPI release because the published server images are amd64 only; analytics are off. Data in SQLite in a Docker volume, which survives a restart, not a teardown."
     image: "nexus-zenml:0.98.0"
 
   zeppelin:
@@ -2057,5 +2057,5 @@ services:
     category: "analytics"
     website: "https://zeppelin.apache.org"
     description: "Web notebooks with interpreters for Python, SQL over JDBC, shell, Markdown and SPARQL."
-    long_description: "Apache Zeppelin is a notebook in which every paragraph names its interpreter: %python, %jdbc against any database on app-network, %sh, %md, %sparql and more, with tables and charts built in. It ships tutorial notebooks for Python, Spark, Flink and R; the Spark and Flink ones need an installation the image does not contain. Log in as nexus-admin with the password from Infisical (folder `zeppelin`); without a login the shell interpreter would be open to anyone. Notebooks persist in a Docker volume, which survives the snapshot lifecycle, not a rebuild teardown."
+    long_description: "Apache Zeppelin is a notebook in which every paragraph names its interpreter: %python, %jdbc against any database on app-network, %sh, %md, %sparql and more, with tables and charts built in. It ships tutorial notebooks for Python, Spark, Flink and R; the Spark and Flink ones need an installation the image does not contain. Log in as nexus-admin with the password from Infisical (folder `zeppelin`); without a login the shell interpreter would be open to anyone. Notebooks persist in a Docker volume, which survives a restart, not a teardown."
     image: "apache/zeppelin:0.12.1"

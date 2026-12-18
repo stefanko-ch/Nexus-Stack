@@ -190,10 +190,9 @@ services:
       # step for `temporal` then finds the database present and exits 0.
       POSTGRES_DB: temporal
     volumes:
-      # Bind mount under /mnt/nexus-data, matching mlflow-db / lakekeeper-db,
-      # so the snapshot lifecycle's disk image carries it. NOT covered by
-      # s3_restore: under the rebuild lifecycle this database starts empty
-      # on every spin-up. See docs/stacks/temporal.md, "Persistence".
+      # Bind mount under /mnt/nexus-data, matching mlflow-db / lakekeeper-db.
+      # NOT covered by s3_restore: this database starts empty on every
+      # spin-up after a teardown. See docs/stacks/temporal.md, "Persistence".
       - /mnt/nexus-data/temporal/db:/var/lib/postgresql/data
     deploy:
       resources:

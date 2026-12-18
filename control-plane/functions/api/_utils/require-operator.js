@@ -27,11 +27,8 @@
 // comparing the identity to a list, because the Control Plane is never
 // told who the guests are. See require-viewer.js.
 //
-// Keep requireAdmin everywhere else, including two that sound like they
-// belong here and do not. /api/lifecycle changes WHICH teardown and
-// spin-up pair the stack uses, which decides what survives a cycle —
-// a configuration choice with data-loss consequences, not an act of
-// running the stack. The POST on /api/scheduled-teardown sets the
+// Keep requireAdmin everywhere else, including one that sounds like it
+// belongs here and does not. The POST on /api/scheduled-teardown sets the
 // cost-control timer that users are not meant to switch off (its GET is
 // viewer-level: the dashboard shows the countdown to everyone). The rest is plainly
 // operator work: destroying infrastructure, redeploying the Control

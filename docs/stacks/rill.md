@@ -42,8 +42,7 @@ Rill Developer has no login. Anyone who passes Cloudflare Access can open and ch
 
 The project is `/home/rill/project`, inside the `rill-home` volume. The volume is mounted at the home directory rather than at the project, because the image owns `/home/rill` as its `rill` user (1001). A fresh named volume takes over that owner. Mounted at a path the image lacks, it would be root's, and Rill could not write.
 
-- **`rebuild` (default): the project does not survive a teardown.** Rill is not in the R2 backup list, so the volume is destroyed with the server. Keep the project in a Git repository (Forgejo) and clone it back.
-- **`snapshot`: the project survives**, because the whole disk is imaged.
+**The project does not survive a teardown.** Rill is not in the R2 backup list, so the volume is destroyed with the server. Keep the project in a Git repository (Forgejo) and clone it back.
 
 ### Architecture
 

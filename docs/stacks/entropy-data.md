@@ -56,5 +56,4 @@ The app used about 1 GB and its PostgreSQL (with pgvector) about 35 MB. The cont
 
 Organizations, users, data products and contracts are in PostgreSQL (`entropy-data-db-data`).
 
-- **`rebuild` (default): they do not survive a teardown.** Entropy Data is not in the R2 backup list. Contracts kept as YAML in Git survive regardless.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Entropy Data is not in the R2 backup list. Contracts kept as YAML in Git survive regardless.

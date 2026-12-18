@@ -48,5 +48,4 @@ The image is published for `linux/amd64` only. The default servers are x86 (`cx4
 
 Databases are in `mssql-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** SQL Server is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** SQL Server is not in the R2 backup list.

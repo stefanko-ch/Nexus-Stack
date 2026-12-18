@@ -32,10 +32,8 @@ no open ports, and there is nothing to install on your own machine.
 - **A catalogue of data tools.** Databases, streaming, orchestration, notebooks,
   BI and AI tooling, each one a switch in a web page.
 - **A server that only exists while you use it.** Teardown destroys the machine;
-  Spin Up builds a new one and puts your data back. How much comes back depends
-  on the lifecycle mode: a disk snapshot restores everything, the rebuild mode
-  restores the stacks its backup covers. An optional daily schedule runs the
-  teardown for you.
+  Spin Up builds a new one and puts back the data of the stacks the backup
+  covers. An optional daily schedule runs the teardown for you.
 - **No open ports.** Web interfaces are reached through Cloudflare Tunnel, and
   Cloudflare Access asks for an email login first. The one exception is Git
   Proxy, which is public by design. Internal-only stacks such as Postgres have
@@ -58,7 +56,7 @@ their web interfaces through Cloudflare, which asks for an email login unless
 a stack is marked public.
 
 - [Architecture](docs/concepts/architecture.md): the three planes and where state lives
-- [Lifecycle](docs/concepts/lifecycle.md): what survives a teardown, and the two lifecycle modes
+- [Lifecycle](docs/concepts/lifecycle.md): what survives a teardown
 - [Security model](docs/concepts/security-model.md): why no port is open, and what the Firewall page changes
 
 ## Stacks (163)

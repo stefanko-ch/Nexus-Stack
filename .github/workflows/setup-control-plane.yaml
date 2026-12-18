@@ -2185,4 +2185,4 @@ jobs:
           echo "ℹ️  Next steps:"
           echo "   1. Use the Control Plane to manage your infrastructure"
           echo "   2. Run 'Spin Up' workflow to deploy the Hetzner server and services"
-          echo "   3. Or trigger it manually: Actions → 'Lifecycle: Spin Up (Rebuild)' → Run workflow"
+          echo "   3. Or trigger it manually: Actions → 'Lifecycle: Spin Up' → Run workflow"

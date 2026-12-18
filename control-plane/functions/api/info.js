@@ -6,7 +6,7 @@
  * Configuration stored in Cloudflare D1 database
  */
 import { listWorkflowRunsUntil } from './_utils/forge.js';
-import { ALL_SPINUP_WORKFLOWS, ALL_TEARDOWN_WORKFLOWS } from './_utils/workflow-selection.js';
+import { SPINUP_WORKFLOW, TEARDOWN_WORKFLOW } from './_utils/workflow-selection.js';
 import { timeInTimezoneToUTC } from './_utils/timezone.js';
 import { requireViewer } from './_utils/require-viewer.js';
 
@@ -103,8 +103,7 @@ export async function onRequestGet(context) {
       lastSpinUp: lastSpinUp,
       lastTeardown: lastTeardown,
       // Read from the box itself rather than derived from the server
-      // type: a snapshot restored onto a larger type ratchets the disk
-      // permanently upward, so type and disk can legitimately disagree.
+      // type: what is running, not what the type is documented to have.
       os: hostOs,
       diskGb: hostDiskGb,
       docker: hostDocker,
@@ -179,7 +178,7 @@ export async function onRequestGet(context) {
     // Read on until a successful spin-up turns up. Twenty runs, the old
     // window, are used up by the CI of two or three pull requests.
     const isSpinUp = (r) =>
-      (r.path && ALL_SPINUP_WORKFLOWS.some((w) => r.path.includes(w))) ||
+      (r.path && r.path.includes(SPINUP_WORKFLOW)) ||
       (r.name && (r.name.includes('Spin Up') || r.name.includes('Spin-Up')));
     const listed = await listWorkflowRunsUntil(env, {
       maxPages: 5,
@@ -200,7 +199,7 @@ export async function onRequestGet(context) {
 
       // Find last successful teardown
       const lastTeardown = runs.find(r =>
-        ((r.path && ALL_TEARDOWN_WORKFLOWS.some((w) => r.path.includes(w))) ||
+        ((r.path && r.path.includes(TEARDOWN_WORKFLOW)) ||
          (r.name && r.name.includes('Teardown'))) &&
         r.conclusion === 'success'
       );

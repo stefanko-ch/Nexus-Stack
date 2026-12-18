@@ -141,10 +141,8 @@ services:
       POSTGRES_DB: keycloak
     volumes:
       # Bind mount under /mnt/nexus-data, matching lakekeeper-db and
-      # mlflow-db. The snapshot lifecycle images the disk, so this survives
-      # a snapshot teardown. Keycloak is NOT in s3_restore's target list, so
-      # under the rebuild lifecycle this database — realms, clients, users —
-      # is gone after a teardown. See docs/stacks/keycloak.md, "Persistence".
+      # mlflow-db. Keycloak is NOT in s3_restore's target list, so this
+      # database — realms, clients, users — is gone after a teardown. See docs/stacks/keycloak.md, "Persistence".
       - /mnt/nexus-data/keycloak/db:/var/lib/postgresql/data
     deploy:
       resources:

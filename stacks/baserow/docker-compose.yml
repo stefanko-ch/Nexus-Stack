@@ -17,8 +17,7 @@
 # container. Uploads stay on local disk, so no S3 storage is needed.
 #
 # Data in the baserow-data volume (database, uploads, generated secret
-# keys), which survives a restart and the snapshot lifecycle, not a rebuild
-# teardown.
+# keys), which survives a restart, not a teardown.
 # =============================================================================
 
 x-baserow-image: &baserow-image ${IMAGE_BASEROW:-baserow/baserow:2.4.1}

@@ -19,8 +19,8 @@
 # permitted, offering Phoenix as a managed service is not. Its web
 # analytics are off.
 #
-# Data in the phoenix-data volume (SQLite), which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the phoenix-data volume (SQLite), which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

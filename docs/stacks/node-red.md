@@ -39,5 +39,4 @@ Credentials entered in nodes are stored encrypted in `flows_cred.json`, with a k
 
 Flows, credentials and nodes installed from the palette are in `node-red-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Node-RED is not in the R2 backup list. Export flows (**Menu → Export**) to keep them.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Node-RED is not in the R2 backup list. Export flows (**Menu → Export**) to keep them.

@@ -79,5 +79,4 @@ Data in the default graph of `ds` is not part of that union. Address it as `GRAP
 
 Datasets are in `jena-fuseki-databases`. Datasets created in the UI also have a configuration file, which is in `jena-fuseki-configuration`.
 
-- **`rebuild` (default): they do not survive a teardown.** Fuseki is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Fuseki is not in the R2 backup list.

@@ -172,7 +172,7 @@ never printed to the workflow log. The caller sends them as the
 
 The policy is recreated on every spin-up — it has to be, because the Access
 application it hangs on is new each time. **The token itself is kept.** A
-`rebuild` teardown takes it out of the OpenTofu state before the destroy, and
+teardown takes it out of the OpenTofu state before the destroy, and
 the next spin-up imports it back, the same way the Control Plane's KV
 namespace is preserved. Until #892 it was destroyed and re-minted with a new
 client id and secret, which broke the management plane silently, one call
@@ -209,10 +209,9 @@ a caller past the perimeter protecting them.
 | `/mnt/nexus-data/forgejo/lfs` | Git LFS objects | `1000:1000` |
 | `/mnt/nexus-data/forgejo/db` | PostgreSQL data | `70:70` |
 
-**These survive both lifecycles.** A disk snapshot captures them
-wholesale; a rebuild teardown copies the repositories and LFS objects
-to R2 and takes a `pg_dump` of the database before destroying the
-server.
+**These survive a teardown.** It copies the repositories and LFS
+objects to R2 and takes a `pg_dump` of the database before destroying
+the server.
 
 R2 stores files, not directories, so the copy loses every empty one. A
 repository whose references are all packed — every pull mirror, and any

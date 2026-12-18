@@ -49,5 +49,4 @@ Perplexica has no accounts. The subdomain is behind Cloudflare Access. Perplexic
 
 Settings and chat history are in `perplexica-data`. The SearXNG and Ollama URLs are written to its config file on the first start.
 
-- **`rebuild` (default): they do not survive a teardown.**
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.**

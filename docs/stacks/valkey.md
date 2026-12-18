@@ -56,5 +56,4 @@ The password reaches the container as the environment variable `VALKEY_PASSWORD`
 
 Data is written to an append-only file in the `valkey-data` volume.
 
-- **`rebuild` (default): the data does not survive a teardown.** Valkey is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** Valkey is not in the R2 backup list.

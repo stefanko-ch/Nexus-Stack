@@ -18,9 +18,8 @@
 # images are amd64 only. Analytics are off.
 #
 # Data in the zenml-data volume (SQLite: runs, artifacts' metadata, users,
-# encrypted secrets), which survives a restart and the snapshot lifecycle,
-# not a rebuild teardown. Artifacts themselves go to the artifact store of
-# the client's ZenML stack.
+# encrypted secrets), which survives a restart, not a teardown. Artifacts
+# themselves go to the artifact store of the client's ZenML stack.
 # =============================================================================
 
 services:

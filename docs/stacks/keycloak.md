@@ -74,10 +74,7 @@ Verified against a real `quay.io/keycloak/keycloak:26.7.3`: fresh realm → `con
 
 The hook stops without deleting anything whenever the new account cannot be proven to work, so the account that did work still does. Its log line says which one (`— nexus-bootstrap kept`, `— the temporary nexus is unchanged`).
 
-*"neither nexus nor nexus-bootstrap can sign in"* means the database outlived its passwords. Keycloak reads `KC_BOOTSTRAP_ADMIN_*` only when it creates the master realm — measured on 26.7.3, a `--force-recreate` with a different bootstrap password leaves the original in place — so a regenerated password never reaches an existing realm on its own. The two lifecycles do not cause this:
-
-- **`rebuild`** — the teardown runs an untargeted `tofu destroy`, so the passwords are regenerated, and the database is gone with the server (see [Persistence](#persistence)). The next start bootstraps a fresh realm.
-- **`snapshot`** — the teardown destroys only `hcloud_server.main`, so the passwords survive in OpenTofu state, and the disk image brings the database back. Nothing changes.
+*"neither nexus nor nexus-bootstrap can sign in"* means the database outlived its passwords. Keycloak reads `KC_BOOTSTRAP_ADMIN_*` only when it creates the master realm — measured on 26.7.3, a `--force-recreate` with a different bootstrap password leaves the original in place — so a regenerated password never reaches an existing realm on its own. A teardown does not cause this: it runs an untargeted `tofu destroy`, so the passwords are regenerated, and the database is gone with the server (see [Persistence](#persistence)). The next start bootstraps a fresh realm.
 
 It happens when the database survives while a password is regenerated, for example by replacing `random_password.keycloak_admin_password` by hand. To recover, give the hook its way back in and let it do the rest:
 
@@ -116,12 +113,9 @@ Cloudflare documents adding `X-Forwarded-Proto` and `X-Forwarded-For` to request
 
 ### Persistence
 
-`keycloak-db` keeps its data at `/mnt/nexus-data/keycloak/db` on the server.
+`keycloak-db` keeps its data at `/mnt/nexus-data/keycloak/db` on the server. It **does not survive a teardown.** Keycloak is not in `standard_targets()` in `src/nexus_deploy/s3_restore.py`, so nothing dumps it before the server is destroyed. Every realm, client and user you created is gone after the next teardown, and the next spin-up starts with an empty master realm.
 
-- **`snapshot` lifecycle:** survives a teardown, because the whole disk is imaged.
-- **`rebuild` lifecycle:** **does not survive.** Keycloak is not in `standard_targets()` in `src/nexus_deploy/s3_restore.py`, so nothing dumps it before the server is destroyed. Every realm, client and user you created is gone after the next teardown, and the next spin-up starts with an empty master realm.
-
-If Keycloak holds configuration you want to keep under `rebuild`, export the realm before the teardown — from the admin console, or with the image's `kc.sh export` command — and keep the file somewhere that survives, such as your Forgejo workspace repository. Adding Keycloak to the R2 dump list is a separate change.
+If Keycloak holds configuration you want to keep, export the realm before the teardown — from the admin console, or with the image's `kc.sh export` command — and keep the file somewhere that survives, such as your Forgejo workspace repository. Adding Keycloak to the R2 dump list is a separate change.
 
 ### What an OIDC client would face
 
@@ -157,7 +151,7 @@ Both `keycloak` and `keycloak-db` should show `(healthy)`.
 
 ### Upgrading
 
-The version appears in two places that must move together: `image:` in `services.yaml` and the `${IMAGE_KEYCLOAK:-…}` fallback in the compose file. `test_compose_fallbacks_match_the_declared_version` catches a mismatch. Keycloak migrates its database schema on start (26.7.3 logged `Initializing database schema` against an empty database). Under the `rebuild` lifecycle there is no data to migrate; under `snapshot`, take the upgrade notes for the target version seriously, because the migration runs against your realms.
+The version appears in two places that must move together: `image:` in `services.yaml` and the `${IMAGE_KEYCLOAK:-…}` fallback in the compose file. `test_compose_fallbacks_match_the_declared_version` catches a mismatch. Keycloak migrates its database schema on start (26.7.3 logged `Initializing database schema` against an empty database). After a teardown there is no data to migrate.
 
 ### Related
 

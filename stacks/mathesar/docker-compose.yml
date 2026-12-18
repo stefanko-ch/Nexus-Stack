@@ -17,8 +17,8 @@
 # answers first gets it. mathesar-init creates that admin before the web
 # server starts (Infisical folder `mathesar`), so the page never shows.
 #
-# Data in the mathesar-db-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the mathesar-db-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 x-mathesar-env: &mathesar-env

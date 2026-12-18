@@ -71,7 +71,6 @@ It used about 370 MB with the sandbox running. The container limit is 1 GB.
 
 The home database and one SQLite file per document are in `grist-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Grist is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Grist is not in the R2 backup list.
 
 A document can also be downloaded as a `.grist` file (it is SQLite) or as Excel or CSV.

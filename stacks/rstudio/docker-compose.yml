@@ -12,8 +12,7 @@
 # `rstudio`). Rocker's default `rstudio` user is replaced by that name.
 #
 # The home directory, with projects and the user's R packages, in the
-# rstudio-home volume, which survives a restart and the snapshot lifecycle,
-# not a rebuild teardown.
+# rstudio-home volume, which survives a restart, not a teardown.
 # =============================================================================
 
 services:

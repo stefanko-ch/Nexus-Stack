@@ -58,7 +58,6 @@ conn = psycopg.connect(
 
 ### Persistence
 
-- **`rebuild` (default): the data does not survive a teardown.** ParadeDB is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** ParadeDB is not in the R2 backup list.
 
 The password takes effect when the volume is first initialised. After that, PostgreSQL keeps the one it was created with, as with the shared `postgres` stack.

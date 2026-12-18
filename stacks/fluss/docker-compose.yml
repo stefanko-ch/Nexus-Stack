@@ -34,8 +34,8 @@
 # which would print the password into the container log.
 #
 # Data in the fluss-data volume (log and KV segments, shared by both servers
-# as Fluss's examples do) and fluss-zookeeper-data, which survive a restart
-# and the snapshot lifecycle, not a rebuild teardown.
+# as Fluss's examples do) and fluss-zookeeper-data, which survive a restart,
+# not a teardown.
 # =============================================================================
 
 x-fluss-image: &fluss-image ${IMAGE_FLUSS:-apache/fluss:1.0.0}

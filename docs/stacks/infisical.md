@@ -54,69 +54,9 @@ life on **2026-11-12**.
 
 ### Changing the major version
 
-What it costs depends on which lifecycle the stack runs — see
-[snapshot-lifecycle.md](../admin-guides/snapshot-lifecycle.md).
-
-**Rebuild lifecycle: nothing to do.** The teardown destroys the server and
+**Nothing to do.** The teardown destroys the server and
 the `infisical-db-data` volume with it. Postgres initialises an empty
 cluster, Infisical runs its own migrations against it, and the spin-up
 recreates the admin account and pushes every managed secret back. That is
 the normal state of affairs for this stack, not a special case for a
 version bump.
-
-**Snapshot lifecycle: the data directory comes back.** It holds a cluster
-written by the old major, and PostgreSQL refuses to start against it. The
-`pg-preflight` phase stops the deploy before that happens and names both
-versions:
-
-```text
-❌ PostgreSQL data directory was written by a different major version.
-
-     infisical/infisical-db: data is PostgreSQL 14, image is 18  (volume infisical_infisical-db-data)
-```
-
-At that point `infisical-db` is **not running** — the preflight stopped the
-deploy before compose-up — so `docker exec infisical-db pg_dump` has nothing
-to attach to. Start a temporary PostgreSQL 14 against the volume instead. It
-mounts at the *old* path, because that is the layout the volume still has:
-
-```bash
-ssh nexus "docker run --rm -u postgres \
-  -v infisical_infisical-db-data:/var/lib/postgresql/data \
-  --entrypoint sh postgres:14-alpine -c \
-  'pg_ctl -D /var/lib/postgresql/data -o \"-c listen_addresses=\" -w start >/dev/null \
-   && pg_dump -U nexus-infisical -Fc infisical'" > infisical-pg14.dump
-```
-
-`listen_addresses=` keeps the temporary server on its socket only, so nothing
-can reach it while it runs. Check the result before continuing — the file
-starts with `PGDMP`:
-
-```bash
-head -c 5 infisical-pg14.dump   # PGDMP
-```
-
-Then discard the volume and deploy again:
-
-```bash
-ssh nexus "cd /opt/docker-server/stacks/infisical && docker compose down"
-ssh nexus "docker volume rm infisical_infisical-db-data"
-```
-
-Everything Nexus-Stack manages returns on the next spin-up — the admin
-account and all generated service credentials are re-pushed. What does
-**not** return is anything you added by hand in the Infisical UI: your own
-secrets, extra projects and users, and the audit log.
-
-If the stack holds any of that, restore it once Infisical has started and
-created its schema, so the restore lands on a database that exists:
-
-```bash
-ssh nexus "docker exec -i infisical-db pg_restore -U nexus-infisical \
-  -d infisical --clean --if-exists" < infisical-pg14.dump
-ssh nexus "cd /opt/docker-server/stacks/infisical && docker compose restart infisical"
-```
-
-The `14 -> 18` round trip works — `pg_dump -Fc` is version-independent by
-design and `pg_restore` reads the older format. Restore into a **new**
-cluster, never over one Infisical has since written to.

@@ -15,7 +15,7 @@
 #
 # Perplexica has no accounts; the subdomain is behind Cloudflare Access.
 # Settings and chat history in the perplexica-data volume, which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

@@ -126,7 +126,7 @@ Scenario **deployment and execution do not depend on any of this**: verified wit
 
 The Designer keeps its state — users, scenarios, deployment history — in an embedded HSQLDB under `/opt/nussknacker/storage`, created on first boot and migrated by Flyway. No PostgreSQL companion is deployed.
 
-That state is in the `nussknacker_storage` volume. Under the `rebuild` lifecycle the volume does not survive a teardown, so **scenarios are lost** unless they were exported; under `snapshot` it does. See [the lifecycle concept](../concepts/lifecycle.md) for which stacks the R2 layer covers — Nussknacker is not among them.
+That state is in the `nussknacker_storage` volume. The volume does not survive a teardown, so **scenarios are lost** unless they were exported. See [the lifecycle concept](../concepts/lifecycle.md) for which stacks the R2 layer covers — Nussknacker is not among them.
 
 ### Memory
 

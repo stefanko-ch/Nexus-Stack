@@ -11,7 +11,7 @@
 # a generated password (Infisical folder `node-red`), set in settings.js.
 #
 # Flows, credentials and installed nodes in the node-red-data volume, which
-# survives a restart and the snapshot lifecycle, not a rebuild teardown.
+# survives a restart, not a teardown.
 # =============================================================================
 
 services:

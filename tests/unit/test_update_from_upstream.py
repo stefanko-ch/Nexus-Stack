@@ -328,12 +328,14 @@ def _state(runs: list[dict[str, Any]]) -> str:
             ],
             "torn-down",
         ),
+        # The removed snapshot pair is not a lifecycle family any more:
+        # an old run of it in the history is ignored like any other workflow.
         (
             [
+                _run("spin-up.yml", "2026-09-16T10:00:00Z"),
                 _run("teardown-snapshot.yml", "2026-09-16T11:00:00Z"),
-                _run("spin-up-snapshot.yml", "2026-09-16T10:00:00Z"),
             ],
-            "torn-down",
+            "deployed",
         ),
         (
             [
@@ -384,17 +386,15 @@ def _state(runs: list[dict[str, Any]]) -> str:
         # Same second, same kind: still clear.
         (
             [
-                _run("teardown.yml", "2026-09-16T11:00:00Z"),
-                _run("teardown-snapshot.yml", "2026-09-16T11:00:00Z"),
+                _run("initial-setup.yaml", "2026-09-16T11:00:00Z"),
+                _run("spin-up.yml", "2026-09-16T11:00:00Z"),
             ],
-            "torn-down",
+            "deployed",
         ),
         (
             [
                 _run("teardown.yml", "2026-09-16T10:00:00Z"),
-                _run(
-                    "spin-up-snapshot.yml", "2026-09-16T11:00:00Z", status="queued", conclusion=None
-                ),
+                _run("spin-up.yml", "2026-09-16T11:00:00Z", status="queued", conclusion=None),
             ],
             "busy",
         ),

@@ -5,16 +5,8 @@ description: >-
   and the firewall rules.
 
 # =============================================================================
-# Shared by spin-up.yml and spin-up-snapshot.yml. The two differ in exactly
-# one value — `server_image` — so duplicating this 120-line block would mean
-# maintaining the D1 reads, the firewall sync and the Hetzner S3 lookup twice
-# and having them drift.
-#
-# `server_image` defaults to ubuntu-26.04, which is what the legacy path
-# passes. That keeps snapshot awareness OUT of spin-up.yml entirely: it
-# supplies a default like it always did, and only the snapshot workflow ever
-# passes an image id. The fallback path therefore stays independent of the
-# snapshot mechanism.
+# Used by spin-up.yml. Kept as an action so the D1 reads, the firewall sync
+# and the Hetzner S3 lookup live in one place with their tests.
 #
 # Secrets and repository variables arrive as explicit inputs. A composite
 # action cannot read the `secrets` context at all, and rather than assume
@@ -23,12 +15,6 @@ description: >-
 # =============================================================================
 
 inputs:
-  server_image:
-    description: >-
-      Hetzner image to build from — `ubuntu-26.04` for a normal build, or a
-      numeric snapshot image id to restore from.
-    required: false
-    default: 'ubuntu-26.04'
   enabled_services:
     description: Comma-separated service list; read from D1 when empty.
     required: false
@@ -93,39 +79,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validate server_image
-      # server_image reaches an HCL heredoc, and spin-up.yml exposes it as
-      # a free-text workflow_dispatch input. A value containing a quote
-      # would close the HCL string and let arbitrary tfvars keys be
-      # injected — the same reasoning the SERVER_PREFERENCES comment in
-      # spin-up.yml already spells out for that variable.
-      #
-      # Passed via env rather than interpolated into the condition, so a
-      # value containing quotes or newlines cannot break the script that
-      # is checking it.
-      env:
-        SERVER_IMAGE: ${{ inputs.server_image }}
-      shell: bash
-      run: |
-        # Exactly two legitimate shapes, and the alternation says so
-        # rather than approximating it:
-        #   - an image name, which always starts with a letter
-        #     (ubuntu-26.04, debian-12, rocky-9)
-        #   - a numeric snapshot id, which is digits only (422646995)
-        #
-        # A single character class would also admit things like `123abc`,
-        # which is neither. That is not a security hole — quotes,
-        # newlines and spaces are excluded either way, which is what this
-        # step exists for — but it would let a typo through to fail as an
-        # opaque `tofu apply` image error instead of by name here.
-        if ! printf '%s' "$SERVER_IMAGE" | grep -qE '^([a-z][a-z0-9.-]{0,62}|[0-9]{1,19})$'; then
-          echo "❌ server_image is not a valid Hetzner image reference: '$SERVER_IMAGE'"
-          echo "   Expected an image name (e.g. ubuntu-26.04) or a numeric"
-          echo "   snapshot id. Refusing to write it into config.tfvars."
-          exit 1
-        fi
-        echo "✅ server_image validated: $SERVER_IMAGE"
-
     - name: Generate config.tfvars
       # Every input this step uses arrives here, and nowhere else (#772). A
       # GitHub expression is substituted textually before bash parses the
@@ -143,7 +96,10 @@ runs:
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare_api_token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
         DOMAIN: ${{ inputs.domain }}
-        SERVER_IMAGE: ${{ inputs.server_image }}
+        # The base image every server is built from. A constant since the
+        # snapshot lifecycle, the only caller that passed an image id, was
+        # removed.
+        SERVER_IMAGE: 'ubuntu-26.04'
         ENABLE_FORGEJO_SERVICE_TOKEN: ${{ inputs.enable_forgejo_service_token }}
         SERVER_TYPE: ${{ inputs.server_type || 'cx43' }}
         SERVER_LOCATION: ${{ inputs.server_location || 'hel1' }}

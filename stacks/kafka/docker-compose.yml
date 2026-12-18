@@ -10,8 +10,8 @@
 # app-network can produce and consume. Redpanda is the Kafka-compatible
 # alternative that already ships here; this is the Apache implementation.
 #
-# Topic data in the kafka-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Topic data in the kafka-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

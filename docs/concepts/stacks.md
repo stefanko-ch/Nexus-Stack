@@ -139,11 +139,10 @@ Some stacks are stateless — a UI over something else, a converter, a viewer.
 Restarting them loses nothing. Others own real state: repositories, uploaded files,
 tables, dashboards.
 
-That distinction matters because in the default `rebuild` lifecycle **only a
+That distinction matters because **only a
 hard-coded subset of stacks has its data carried across a teardown**. If you are
 about to put work into a stack, check whether it is one of them before assuming it
-will be there tomorrow — [Lifecycle](./lifecycle.md) explains where that list lives
-and what the alternative is.
+will be there tomorrow — [Lifecycle](./lifecycle.md) explains where that list lives.
 
 ## Credentials
 

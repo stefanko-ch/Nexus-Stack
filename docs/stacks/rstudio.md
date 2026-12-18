@@ -42,5 +42,4 @@ Packages installed this way go into the user library in the home directory.
 
 The home directory, with projects and installed packages, is in `rstudio-home`.
 
-- **`rebuild` (default): it does not survive a teardown.** RStudio is not in the R2 backup list. Keep projects in a Git repository ([Forgejo](forgejo.md)).
-- **`snapshot`: it survives**, because the whole disk is imaged.
+**It does not survive a teardown.** RStudio is not in the R2 backup list. Keep projects in a Git repository ([Forgejo](forgejo.md)).

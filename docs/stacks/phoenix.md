@@ -67,5 +67,4 @@ It used about 420 MB. The container limit is 2 GB, the same as Phoenix's Helm ch
 
 Traces, datasets, experiments and users are in SQLite in `phoenix-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Phoenix is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Phoenix is not in the R2 backup list.

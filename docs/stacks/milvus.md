@@ -70,5 +70,4 @@ The container limit is 3 GB. Milvus used about 110 MB with one small collection;
 
 Vectors, indexes and the etcd metadata are in `milvus-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Milvus is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Milvus is not in the R2 backup list.

@@ -12,8 +12,8 @@
 # nexus-nats (Infisical folder `nats`). The monitoring endpoints on 8222
 # have no auth and stay inside app-network.
 #
-# JetStream data in the nats-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# JetStream data in the nats-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

@@ -125,8 +125,8 @@ R2 credentials are not MLflow-specific; they come from the `r2-datalake` folder 
 
 ### Persistence
 
-- `mlflow-db` keeps its data at `/mnt/nexus-data/mlflow/db`, a bind mount rather than a named volume so the snapshot lifecycle images it along with the other stateful stacks.
-- `s3_restore` carries a `PostgresDumpTarget` for `mlflow-db`, so the rebuild lifecycle dumps it on teardown and restores it on spin-up.
+- `mlflow-db` keeps its data at `/mnt/nexus-data/mlflow/db`, a bind mount rather than a named volume, where the other stateful stacks keep theirs.
+- `s3_restore` carries a `PostgresDumpTarget` for `mlflow-db`, so a teardown dumps it to R2 and restores it on spin-up.
 - Artifacts need no backup — they are already in R2.
 
 Restoring only one half leaves either orphaned objects in R2 or an empty experiment list pointing at files that still exist.

@@ -18,8 +18,8 @@
 # image's own shiro.ini protects only the admin API and leaves every
 # dataset readable and, with updates on, writable by anyone on app-network.
 #
-# Datasets and their configuration in two volumes, which survive a restart
-# and the snapshot lifecycle, not a rebuild teardown.
+# Datasets and their configuration in two volumes, which survive a restart,
+# not a teardown.
 # =============================================================================
 
 services:

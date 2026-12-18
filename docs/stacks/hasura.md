@@ -63,5 +63,4 @@ Every request needs the admin secret in `x-hasura-admin-secret`. Without it Hasu
 
 Tables and Hasura's metadata live in `hasura-db`, a PostgreSQL 17 in the `hasura-db-data` volume.
 
-- **`rebuild` (default): the data does not survive a teardown.** Hasura is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** Hasura is not in the R2 backup list.
