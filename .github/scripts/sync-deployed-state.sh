@@ -456,7 +456,9 @@ fi
 # into `deployed`, and the Control Plane would show running stacks as off.
 # It runs BEFORE Step 3 on purpose — unlike Step 4.5 — because these
 # containers were started by this very run, so `deployed = 1` is true.
-# An empty list means the run read D1 itself; nothing to record then.
+# An empty input means the run read D1 itself; nothing to record then.
+# An input with no names in it (" , ") is a list, as the tfvars step
+# treats it: that run deployed the core services only, and says so.
 if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
   echo "  Recording the dispatched service list as enabled..."
   if ! RECORD_SQL=$(ENABLED_SERVICES="$ENABLED_SERVICES_INPUT" python3 .github/scripts/record-enabled-services.py); then
@@ -473,7 +475,8 @@ if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
       echo "  Error: ${SANITIZED_ERROR:-(no output)}" >&2
       exit 1
     fi
-    echo "  ✅ D1 enabled state now matches the dispatched list (plus core services)"
+    # Only wrangler's exit status was read here, not the rows themselves.
+    echo "  ✅ D1 accepted the update recording the dispatched list (plus core services) as enabled"
   fi
 fi
 

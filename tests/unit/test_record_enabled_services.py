@@ -54,6 +54,9 @@ def _enabled(db: sqlite3.Connection) -> dict[str, int]:
     return dict(db.execute("SELECT name, enabled FROM services ORDER BY name").fetchall())
 
 
+CORE = ["forgejo", "grafana"]
+
+
 def test_the_listed_and_the_core_services_end_up_enabled_and_nothing_else() -> None:
     rows = [
         ("forgejo", 1, 1),
@@ -64,7 +67,7 @@ def test_the_listed_and_the_core_services_end_up_enabled_and_nothing_else() -> N
         ("marimo", 0, 1),  # on in D1, not listed, so not deployed
     ]
     with _d1(rows) as db:
-        db.execute(record.build_sql(record.parse("kestra, code-server,metabase")))
+        db.execute(record.build_sql(record.parse("kestra, code-server,metabase"), CORE))
         result = _enabled(db)
     assert result == {
         "code-server": 1,
@@ -76,22 +79,62 @@ def test_the_listed_and_the_core_services_end_up_enabled_and_nothing_else() -> N
     }
 
 
+def test_a_stale_core_row_that_services_yaml_no_longer_has_is_not_enabled() -> None:
+    # D1 never deletes rows, so a core service removed from services.yaml
+    # keeps `core = 1`. The run did not deploy it, so it must not read as on.
+    with _d1([("forgejo", 1, 1), ("retired-core", 1, 1), ("kestra", 0, 0)]) as db:
+        db.execute(record.build_sql(record.parse("kestra"), CORE))
+        result = _enabled(db)
+    assert result == {"forgejo": 1, "kestra": 1, "retired-core": 0}
+
+
 def test_only_rows_that_change_are_written() -> None:
     with _d1([("forgejo", 1, 1), ("kestra", 0, 1), ("marimo", 0, 0)]) as db:
-        changed = db.execute(record.build_sql(record.parse("kestra"))).rowcount
+        changed = db.execute(record.build_sql(record.parse("kestra"), CORE)).rowcount
     assert changed == 0
 
 
-def test_an_empty_list_records_nothing() -> None:
+def test_an_empty_input_records_nothing() -> None:
     # The run read its list from D1, so D1 is already what it deployed.
-    assert record.build_sql(record.parse("")) == ""
-    assert record.build_sql(record.parse(" , ")) == ""
+    assert record.parse("") is None
+    assert record.parse("   ") is None
+    assert record.build_sql(record.parse(""), CORE) == ""
 
 
-@pytest.mark.parametrize("name", ["kestra'; DROP TABLE services; --", "Kestra", "-x", "a b"])
+def test_an_input_without_names_is_a_core_only_list() -> None:
+    # The tfvars step uses any non-empty input as the list, so " , " deploys
+    # the core services only, and D1 has to say so.
+    assert record.parse(" , ") == []
+    with _d1([("forgejo", 1, 1), ("kestra", 0, 1)]) as db:
+        db.execute(record.build_sql(record.parse(" , "), CORE))
+        result = _enabled(db)
+    assert result == {"forgejo": 1, "kestra": 0}
+
+
+def test_without_any_name_every_row_is_disabled() -> None:
+    with _d1([("kestra", 0, 1)]) as db:
+        db.execute(record.build_sql([], []))
+        result = _enabled(db)
+    assert result == {"kestra": 0}
+
+
+def test_names_with_underscores_and_dashes_are_service_names() -> None:
+    # The tfvars generator accepts ^[a-z0-9_-]+$; this check must not be stricter.
+    assert record.parse("my_service,-x,a-b") == ["-x", "a-b", "my_service"]
+
+
+@pytest.mark.parametrize("name", ["kestra'; DROP TABLE services; --", "Kestra", "a b", 'x"y'])
 def test_a_name_that_is_not_a_service_name_is_refused(name: str) -> None:
     with pytest.raises(ValueError, match="not a service name"):
         record.parse(f"kestra,{name}")
+
+
+def test_the_core_set_comes_from_services_yaml(tmp_path: Path) -> None:
+    services = tmp_path / "services.yaml"
+    services.write_text(
+        "services:\n  forgejo:\n    core: true\n  kestra: {}\n  grafana:\n    core: false\n"
+    )
+    assert record.core_services(services) == ["forgejo"]
 
 
 def test_the_script_refuses_a_bad_name_with_a_non_zero_exit() -> None:
@@ -180,11 +223,17 @@ def test_the_sync_records_the_list_before_it_copies_enabled_to_deployed(tmp_path
     record_at = next(i for i, c in enumerate(calls) if "SET enabled = CASE" in c)
     deployed_at = next(i for i, c in enumerate(calls) if "SET deployed = enabled" in c)
     assert record_at < deployed_at
-    assert "'kestra', 'metabase'" in calls[record_at]
+    assert "'kestra'" in calls[record_at]
+    assert "'metabase'" in calls[record_at]
 
 
 @needs_gnu_userland
 def test_the_sync_without_a_list_leaves_enabled_alone(tmp_path: Path) -> None:
     status, calls, output = _run_sync(tmp_path, None)
     assert status == 0, output[-800:]
-    assert not any("SET enabled = CASE" in c for c in calls)
+    # The one write to `enabled` a run without a list may make is Step 4.5,
+    # which only turns core rows on. Anything else touching the column is
+    # this PR's step leaking into the no-list path.
+    core_invariant = "SET enabled = 1, updated_at = datetime('now') WHERE core = 1 AND enabled = 0"
+    stray = [c for c in calls if "SET enabled" in c and core_invariant not in c]
+    assert stray == []
