@@ -126,17 +126,12 @@ R2 credentials are not Langfuse-specific; they come from the `r2-datalake` folde
 
 ### Persistence
 
-Langfuse is **not** in `s3_restore.standard_targets()`.
-
-| Lifecycle | What survives a teardown |
-|---|---|
-| `rebuild` | Only the objects under `langfuse/` in R2. PostgreSQL, ClickHouse and Redis live in Docker named volumes on the server's disk and are destroyed with it. Every spin-up starts with an empty Langfuse, re-initialised with the current credentials. |
-| `snapshot` | Everything: the named volumes are on the root disk, which the snapshot images. |
+Langfuse is **not** in `s3_restore.standard_targets()`. Only the objects under `langfuse/` in R2 survive a teardown. PostgreSQL, ClickHouse and Redis live in Docker named volumes on the server's disk and are destroyed with it. Every spin-up starts with an empty Langfuse, re-initialised with the current credentials.
 
 Two consequences worth knowing:
 
-- **On `rebuild`, the event files in R2 outlive the traces that referenced them.** Nothing reads them again and nothing deletes them. They accumulate under `langfuse/events/` until removed by hand.
-- **The initialiser never changes an existing user's password.** It creates the user only if the email is new. On `rebuild` the database is new each time, so the Infisical password always works. On `snapshot` the database comes back — if you change the admin password in the Langfuse UI, Infisical no longer knows it.
+- **The event files in R2 outlive the traces that referenced them.** Nothing reads them again and nothing deletes them. They accumulate under `langfuse/events/` until removed by hand.
+- **The initialiser never changes an existing user's password.** It creates the user only if the email is new. A teardown destroys the database, so after a spin-up the Infisical password works. Until then, if you change the admin password in the Langfuse UI, Infisical no longer knows it.
 
 ### ClickHouse memory
 
@@ -160,7 +155,7 @@ Before a bump, check upstream's release notes for changed infrastructure minimum
 - **`langfuse` keeps restarting, logs end in `JavaScript heap out of memory`** — check the container's memory limit is still 2 GiB. Node sizes its heap from the cgroup limit; at 1.5 GiB the web container crash-looped on start under Langfuse 3.225.7, and on 4.36.0 it started but idled at ~815 MiB, close to that ceiling. The healthcheck passes between crashes, so look at the restart count (`docker inspect langfuse --format '{{.RestartCount}}'`), not only the status.
 - **Web healthy, worker `unhealthy`** — check `HOSTNAME: "0.0.0.0"` is still set. Without it the worker listens on the container's network address only and its loopback healthcheck is refused, while it otherwise works.
 - **ClickHouse migrations fail on start** — check `CLICKHOUSE_CLUSTER_ENABLED` is still `false`. Upstream's default is `true`, which runs migrations `ON CLUSTER`, and upstream's configuration reference says to set it to `false` for a single-container setup like this one.
-- **Login rejects the password from Infisical** — on the snapshot lifecycle, see [Persistence](#persistence): someone changed it in the UI.
+- **Login rejects the password from Infisical** — someone changed it in the UI since the last spin-up; see [Persistence](#persistence).
 - **An SDK reports HTML or a redirect instead of JSON** — it is using the public hostname. Use `http://langfuse:3000`.
 - **Ingestion responses list errors with status 400 and `Event type "trace-create" is not accepted …`** — it uses the legacy ingestion API, which v4's default write mode refuses; see [Which clients can send traces](#which-clients-can-send-traces).
 

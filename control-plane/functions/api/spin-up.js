@@ -2,14 +2,13 @@
  * Trigger Spin-Up workflow
  * POST /api/spin-up
  *
- * Triggers the configured spin-up workflow — spin-up.yml or
- * spin-up-snapshot.yml, selected by config.lifecycle_mode in D1.
+ * Triggers the spin-up.yml workflow.
  * Reads enabled services from D1 (single source of truth).
  */
 
 import { logApiCall, logError } from './_utils/logger.js';
 import { dispatchWorkflow, forgeErrorMessage, forgeErrorStatus } from './_utils/forge.js';
-import { resolveLifecycle } from './_utils/workflow-selection.js';
+import { SPINUP_WORKFLOW } from './_utils/workflow-selection.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
 import { requireOperator } from './_utils/require-operator.js';
 import { markDispatched } from './_utils/dispatch-marker.js';
@@ -70,21 +69,7 @@ export async function onRequestPost(context) {
       serviceCount: enabledServicesList.length,
     });
 
-    // See teardown.js. Less destructive on this side — a wrong spin-up
-    // wastes an image rather than destroying one — but guessing the mode
-    // would still start the wrong half of a pair.
-    const lifecycle = await resolveLifecycle(env.NEXUS_DB);
-    if (!lifecycle.ok) {
-      return new Response(JSON.stringify({
-        success: false,
-        error: `Cannot determine the lifecycle mode (${lifecycle.reason}) — refusing to dispatch a spin-up`,
-      }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    const response = await dispatchWorkflow(env, lifecycle.spinUp, { enabled_services: enabledServicesList.join(',') });
+    const response = await dispatchWorkflow(env, SPINUP_WORKFLOW, { enabled_services: enabledServicesList.join(',') });
 
     if (response.status === 204) {
       // Before answering: the dashboard re-polls 2 s after this response,

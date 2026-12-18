@@ -60,5 +60,4 @@ A client without the login gets `Authorization Violation`. The password is not i
 
 JetStream streams, key-value and object stores are in `nats-data`, limited to 10 GB on disk and 256 MB in memory.
 
-- **`rebuild` (default): they do not survive a teardown.** NATS is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** NATS is not in the R2 backup list.

@@ -11,7 +11,7 @@
 # is written into a 0600 config file at start rather than passed as an
 # argument, so it is not in the process list or in `.Config.Cmd`.
 # Append-only persistence in the valkey-data volume, which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

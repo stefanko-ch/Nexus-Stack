@@ -16,7 +16,7 @@
 # conventions test).
 #
 # Commit history in RocksDB in the nessie-data volume, which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown. The volume is
+# restart, not a teardown. The volume is
 # mounted at /deployments/data because the image owns that directory as
 # its nessie user (10000); a fresh named volume takes over that owner.
 # =============================================================================

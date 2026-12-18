@@ -47,5 +47,4 @@ In Bytebase, **Instances → Add instance**, then use the host and port inside `
 
 Projects, plans and instance definitions live in `bytebase-db`, a PostgreSQL 17 in the `bytebase-db-data` volume.
 
-- **`rebuild` (default): the data does not survive a teardown.** Bytebase is not in the R2 backup list. The next spin-up claims the admin again with a freshly generated password.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** Bytebase is not in the R2 backup list. The next spin-up claims the admin again with a freshly generated password.

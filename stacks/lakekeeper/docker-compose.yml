@@ -152,22 +152,19 @@ services:
       POSTGRES_DB: lakekeeper
     volumes:
       # Bind mount under /mnt/nexus-data rather than a named volume, matching
-      # gitea-db / forgejo-db / dify-db / unity-catalog-db. Two reasons, and
-      # only the second is about this stack:
-      #   - the snapshot lifecycle images the disk, and a path under
-      #     /mnt/nexus-data is where the other stateful stacks keep their data
-      #   - s3_restore's PostgresDumpTarget for lakekeeper-db needs the
-      #     database to exist at a predictable place across a rebuild
+      # gitea-db / forgejo-db / dify-db / unity-catalog-db: /mnt/nexus-data is
+      # where the stateful stacks keep their data, and s3_restore's
+      # PostgresDumpTarget for lakekeeper-db needs the database to exist at a
+      # predictable place across a teardown and spin-up.
       # Without the dump, an R2-backed warehouse survives a teardown while the
       # catalogue that names its tables does not -- Parquet files in a bucket
       # nothing can resolve.
       #
       # ⚠️ This replaced the named volume `lakekeeper-db-data`, and nothing
-      # copies the old contents over. Under a rebuild lifecycle that volume
-      # was destroyed with the server on every teardown, so there is nothing
-      # to lose; under a snapshot lifecycle the disk image kept it, and an
-      # existing catalogue needs a one-time copy. The command is in
-      # docs/stacks/lakekeeper.md, "Upgrading an existing install".
+      # copies the old contents over. A teardown destroys that volume with
+      # the server, so usually there is nothing to lose; a server that still
+      # has it needs the one-time copy in docs/stacks/lakekeeper.md,
+      # "Upgrading an existing install".
       - /mnt/nexus-data/lakekeeper/db:/var/lib/postgresql/data
     networks:
       - lakekeeper-internal

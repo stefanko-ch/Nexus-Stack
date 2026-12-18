@@ -19,8 +19,7 @@
 # unauthenticated remote JMX port; they are replaced here.
 #
 # Data in the arcadedb-databases and arcadedb-config volumes (the second
-# holds the users), which survive a restart and the snapshot lifecycle,
-# not a rebuild teardown.
+# holds the users), which survive a restart, not a teardown.
 # =============================================================================
 
 x-arcadedb-image: &arcadedb-image ${IMAGE_ARCADEDB:-arcadedata/arcadedb:26.10.2}

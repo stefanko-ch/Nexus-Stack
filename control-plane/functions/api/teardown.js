@@ -2,15 +2,14 @@
  * Trigger Teardown workflow
  * POST /api/teardown
  *
- * Triggers the configured teardown workflow — teardown.yml or
- * teardown-snapshot.yml, selected by config.lifecycle_mode in D1.
+ * Triggers the teardown.yml workflow.
  * Includes validation and error handling.
  */
 
 import { logApiCall, logError } from './_utils/logger.js';
 import { dispatchWorkflow, forgeErrorMessage, forgeErrorStatus } from './_utils/forge.js';
 import { requireOperator } from './_utils/require-operator.js';
-import { resolveLifecycle } from './_utils/workflow-selection.js';
+import { TEARDOWN_WORKFLOW } from './_utils/workflow-selection.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
 import { markDispatched } from './_utils/dispatch-marker.js';
 
@@ -45,24 +44,8 @@ export async function onRequestPost(context) {
     source: 'control-plane-ui',
   });
 
-  // Refuse rather than guess. If the lifecycle mode cannot be determined
-  // we do not know whether this stack is on snapshots, and defaulting to
-  // the rebuild pair would run an untargeted `tofu destroy` that rotates
-  // every generated credential and orphans any existing snapshot.
-  // An UNCONFIGURED stack is a different case and resolves fine.
-  const lifecycle = await resolveLifecycle(env.NEXUS_DB);
-  if (!lifecycle.ok) {
-    return new Response(JSON.stringify({
-      success: false,
-      error: `Cannot determine the lifecycle mode (${lifecycle.reason}) — refusing to dispatch a teardown`,
-    }), {
-      status: 503,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
   try {
-    const response = await dispatchWorkflow(env, lifecycle.teardown, { confirm: 'TEARDOWN' });
+    const response = await dispatchWorkflow(env, TEARDOWN_WORKFLOW, { confirm: 'TEARDOWN' });
 
     if (response.status === 204) {
       // `tracked: false` — marker not stored, so the client keeps its own

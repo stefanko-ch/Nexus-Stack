@@ -15,7 +15,7 @@
 #
 # Single node: coordinator, executor and embedded ZooKeeper in one process.
 # Metadata, reflections and uploads in the dremio-data volume, which survives
-# a restart and the snapshot lifecycle, not a rebuild teardown.
+# a restart, not a teardown.
 # =============================================================================
 
 services:

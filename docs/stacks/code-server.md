@@ -31,7 +31,7 @@ Run VS Code on a remote server and access it through the browser. Provides a con
 1. Enable the code-server service in the Control Plane
 2. Access `https://code.YOUR_DOMAIN`
 3. Authentication is handled by Cloudflare Access (no additional password)
-4. The whole home directory, `/home/coder`, is bind-mounted from `/mnt/nexus-data/code-server/home` on the host. In the `rebuild` lifecycle a teardown copies it to R2 and the next spin-up restores it, so settings, installed extensions and files outside the workspace repo survive along with the repo clone
+4. The whole home directory, `/home/coder`, is bind-mounted from `/mnt/nexus-data/code-server/home` on the host. A teardown copies it to R2 and the next spin-up restores it, so settings, installed extensions and files outside the workspace repo survive along with the repo clone
 
 ### Infisical secrets
 

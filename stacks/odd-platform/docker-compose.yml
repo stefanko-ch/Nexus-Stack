@@ -16,8 +16,8 @@
 # root:root) are replaced, not added to. Every login-form user is an
 # administrator in ODD.
 #
-# Data in the odd-platform-db-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the odd-platform-db-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

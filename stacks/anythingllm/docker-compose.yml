@@ -16,7 +16,7 @@
 # anyone past Cloudflare Access, settings and API keys included.
 #
 # Documents, vectors and chats in the anythingllm-storage volume, which
-# survives a restart and the snapshot lifecycle, not a rebuild teardown.
+# survives a restart, not a teardown.
 # =============================================================================
 
 services:

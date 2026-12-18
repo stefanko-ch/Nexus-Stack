@@ -51,7 +51,6 @@ control-plane/
 │   ├── teardown.js             # POST /api/teardown
 │   ├── services.js             # GET/POST /api/services
 │   ├── firewall.js             # GET/POST /api/firewall
-│   ├── lifecycle.js            # Rebuild vs snapshot workflow selection
 │   ├── …                       # secrets, status, logs, databricks-*, …
 │   └── _utils/                 # Shared helpers (auth guards, logging, D1)
 ├── worker/src/index.js         # Scheduled teardown Worker (via Terraform)

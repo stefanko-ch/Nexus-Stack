@@ -1,4 +1,4 @@
-"""The generated diagrams in ``docs/concepts/assets/`` and ``docs/admin-guides/assets/``.
+"""The generated diagrams in ``docs/concepts/assets/``.
 
 The diagrams these replaced went stale because nothing compared them with
 anything: two said "61 stacks" for months. So the checks here are about the
@@ -148,9 +148,6 @@ def test_write_creates_every_diagram(tmp_path: Path) -> None:
         ("docs/concepts/architecture.md", "./assets/three-planes.svg"),
         ("docs/concepts/lifecycle.md", "./assets/lifecycle.svg"),
         ("docs/concepts/security-model.md", "./assets/request-path.svg"),
-        ("docs/admin-guides/snapshot-lifecycle.md", "./assets/snapshot-teardown-order.svg"),
-        ("docs/admin-guides/snapshot-lifecycle.md", "./assets/snapshot-credential-epoch.svg"),
-        ("docs/admin-guides/snapshot-lifecycle.md", "./assets/snapshot-spin-up-decision.svg"),
     ],
 )
 def test_each_diagram_is_embedded_where_it_belongs(page: str, diagram: str) -> None:

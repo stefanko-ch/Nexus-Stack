@@ -53,5 +53,4 @@ Nessie runs with authentication and authorization off, and it logs a warning at 
 
 The commit history is in RocksDB in the `nessie-data` volume, mounted at `/deployments/data`. The image owns that directory as its `nessie` user (10000), and a fresh named volume takes over that owner. Table data itself lives in the warehouse buckets, not in Nessie.
 
-- **`rebuild` (default): the history does not survive a teardown.** Nessie is not in the R2 backup list.
-- **`snapshot`: the history survives**, because the whole disk is imaged.
+**The history does not survive a teardown.** Nessie is not in the R2 backup list.

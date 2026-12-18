@@ -411,7 +411,7 @@ Optional secrets (only set if you want to override defaults):
 
 | Secret Name | Default | Why you'd override |
 |-------------|---------|---------------------|
-| `NEXUS_S3_PERSISTENCE` | `"true"` (workflow fallback) | Set explicitly to `"false"` to bypass persistence for an experiment. With it off no teardown writes a backup: on the rebuild lifecycle no service data survives, and on the snapshot lifecycle the disk snapshot is the only copy. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown). |
+| `NEXUS_S3_PERSISTENCE` | `"true"` (workflow fallback) | Set explicitly to `"false"` to bypass persistence for an experiment. With it off no teardown writes a backup, and no service data survives. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown). |
 | `PERSISTENCE_STACK_SLUG` | `github.event.repository.name` | Set if you want the manifest written under a different slug (e.g. for Education-mode forks that share a persistence bucket layout). |
 
 ### Optional Repository Variables
@@ -423,7 +423,6 @@ Optional secrets (only set if you want to override defaults):
 | `SERVER_TYPE` | `cx43` | Hetzner server type. Default `cx43` (Intel-shared, 8 vCPU / 16 GB RAM / 160 GB) is sized for running many stacks at once. Smaller alternatives: `cpx32` (AMD, 4 vCPU / 8 GB), `cx32` (Intel, 4 vCPU / 8 GB). ARM variants (`cax*`) supported but currently more expensive — see [Optional Repository Variables](#optional-repository-variables) below. |
 | `SERVER_LOCATION` | `hel1` | Hetzner datacenter region for the VM. EU options: `hel1` (Helsinki), `fsn1` (Falkenstein), `nbg1` (Nuremberg). US option: `ash` (Ashburn). Change if your preferred region has availability issues — see the troubleshooting note below. |
 | `HETZNER_S3_LOCATION` | `fsn1` | Hetzner Object Storage region (independent from server location). Propagated to OpenTofu and all S3 operations automatically. Only change if your buckets are in a different region. |
-| `SNAPSHOT_LIMIT` | `30` | Only relevant on the snapshot lifecycle. Hetzner's snapshot cap, counted **per customer across every project** — splitting stacks across projects adds no headroom. The default of 30 allows roughly 15 stacks at two retained generations; larger fleets must have it raised first via [Hetzner Cloud Console](https://console.hetzner.cloud/) → **Limits → Request change → Limit increase**. Set this variable to whatever Hetzner granted, otherwise the pre-flight check keeps warning against the old default. See [Snapshot Lifecycle](./snapshot-lifecycle.md). |
 | `ENABLE_FORGEJO_SERVICE_TOKEN` | *(unset — off)* | Set to `true` only when an external management plane (e.g. Nexus-Conductor) calls this stack's Forgejo API server-to-server. OpenTofu then mints a Cloudflare Access service token for the Forgejo application and attaches a `non_identity` policy for it, so the caller gets the API instead of Access's login redirect. The client ID and secret land in Infisical under the `forgejo` folder — never in the workflow log. The token survives a teardown, so the pair you copy out stays valid across lifecycles; its secret is readable only at creation, so Infisical shows the id alone after the first teardown. Leave unset otherwise: the forge holds every user repo, and a stack nobody manages externally should not carry a credential that bypasses its email gate. See [Forgejo](../stacks/forgejo.md). |
 | `STACK_LABEL` | *(unset — panel reads "NEXUS STACK")* | Name shown as the panel's main heading, in place of "NEXUS STACK", and prefixed to the browser tab title as `[LABEL]`. "Nexus Stack" moves down into the tagline, so the product name is still on the page. Two Nexus-Stack panels are otherwise pixel-identical — same logo, same header, same buttons, one of which is **Teardown** — so with two stacks open in neighbouring tabs the only thing left to tell them apart would be the URL, which is not what you look at while reaching for a button. Set it on every stack that is not the one you think of as "the" stack, e.g. `CONDUCTOR-STACK`. Baked in at build time, so it is visible before any button is clickable. Unset leaves the panel exactly as it looks today. |
 | `UPSTREAM_REPOSITORY` | `stefanko-ch/Nexus-Stack` | The repository the [update workflow](#updating-to-a-new-release) takes releases from. Change it only if your stack follows a fork of Nexus-Stack rather than Nexus-Stack itself. |
@@ -534,14 +533,10 @@ Use the Control Plane to view or email credentials:
 |----------|---------|--------------|-------------|
 | Initial Setup | `gh workflow run initial-setup.yaml [-f enabled_services="..."]` | None | One-time setup (Control Plane + Spin Up) |
 | Setup Control Plane | `gh workflow run setup-control-plane.yaml` | None | Setup Control Plane only |
-| Spin Up (Rebuild) | `gh workflow run spin-up.yml` | None | Re-create infrastructure after a rebuild teardown |
-| Teardown (Rebuild) | `gh workflow run teardown.yml -f confirm=TEARDOWN` | Required | Tear down the infrastructure; a spin-up rebuilds it from a fresh image |
-| Spin Up (Snapshot) | `gh workflow run spin-up-snapshot.yml` | None | Re-create the server from its disk snapshot |
-| Teardown (Snapshot) | `gh workflow run teardown-snapshot.yml -f confirm=TEARDOWN` | Required | Snapshot the disk, then tear down the server |
+| Spin Up | `gh workflow run spin-up.yml` | None | Re-create infrastructure after a teardown |
+| Teardown | `gh workflow run teardown.yml -f confirm=TEARDOWN` | Required | Back up data to R2, then tear down the infrastructure; a spin-up rebuilds it from a fresh image |
 | Destroy All | `gh workflow run destroy-all.yml -f confirm=DESTROY` | Required | Delete everything |
 | Update from Upstream | `gh workflow run update-from-upstream.yml [-f ref=vX.Y.Z]` | None | Move a torn-down stack's code to a release; see [Updating to a new release](#updating-to-a-new-release) |
-
-The rebuild pair and the snapshot pair are two lifecycles, and a stack uses one of them: the `lifecycle_mode` setting on the Control Plane's Settings page decides which. Do not dispatch one pair against a stack that runs on the other. [Snapshot lifecycle](./snapshot-lifecycle.md) explains the difference and how to switch.
 
 ### Control Plane
 

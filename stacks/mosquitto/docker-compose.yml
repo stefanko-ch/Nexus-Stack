@@ -13,8 +13,7 @@
 # clients log in as nexus-mosquitto (Infisical folder `mosquitto`).
 #
 # Retained messages and persistent sessions in the mosquitto-data volume,
-# which survives a restart and the snapshot lifecycle, not a rebuild
-# teardown.
+# which survives a restart, not a teardown.
 # =============================================================================
 
 services:

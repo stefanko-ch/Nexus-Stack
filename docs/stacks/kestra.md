@@ -34,27 +34,11 @@ A powerful, event-driven workflow orchestration platform for building data pipel
 > to 1.x."* A database that has been through 2.0's Flyway migrations cannot be
 > served by a 1.x image again.
 >
-> Under the default **rebuild** lifecycle Kestra's Postgres is now in the R2
-> persistence set (see [Persistence](#persistence)), so a spin-up restores the
-> previous database and Kestra migrates it on start. Every stack has run 2.0
+> Kestra's Postgres is in the R2 persistence set (see
+> [Persistence](#persistence)), so a spin-up restores the previous database
+> and Kestra migrates it on start. Every stack has run 2.0
 > since this pin, so the dumps in R2 are 2.0 databases; restoring a 1.x dump
 > into 2.0 has not been tested.
->
-> **Under a `snapshot` lifecycle, take a backup first.** `kestra-postgres-data`
-> is a named Docker volume, so the disk image preserves it, and the first
-> `v2.0` start migrates it irreversibly — there is no supported way back to a
-> 1.x image afterwards. Before the first spin-up carrying this change:
->
-> ```bash
-> ssh nexus 'docker exec kestra-postgres pg_dump -U nexus-kestra kestra \
->   | gzip > /mnt/nexus-data/kestra-pre-2.0.sql.gz && \
->   ls -lh /mnt/nexus-data/kestra-pre-2.0.sql.gz'
-> ```
->
-> That dump is only useful together with a 1.x image — restoring it into 2.0
-> would simply be re-migrated. Its purpose is to let you rebuild the old state
-> elsewhere if something about 2.0 turns out to be unacceptable, not to enable
-> an in-place rollback, which does not exist.
 >
 > What was checked against 2.0 before the bump, all by registering the actual
 > flows against a local 2.0 instance:
@@ -118,7 +102,7 @@ The stack includes:
 
 ### Persistence
 
-Under the `rebuild` lifecycle a teardown saves Kestra to R2 and the next
+A teardown saves Kestra to R2 and the next
 spin-up restores it:
 
 | What | Where it lives | How it is saved |
@@ -166,10 +150,11 @@ place.
 
 Kestra's database runs `postgres:18-alpine`, matching what upstream ships in its own compose file.
 
-Under the default `rebuild` lifecycle this needs no action: the database travels through R2 as a `pg_dump`, which is independent of the PostgreSQL major version, and is restored into a fresh 18 cluster on every spin-up.
+This needs no action across a teardown: the database travels through R2 as a `pg_dump`, which is independent of the PostgreSQL major version, and is restored into a fresh 18 cluster on every spin-up.
 
-⚠️ **Under the `snapshot` lifecycle an existing data directory carries
-over physically — and the container will refuse to start, deliberately.**
+⚠️ **A data directory that carries over physically from an older major,
+rather than through a dump, makes the container refuse to start —
+deliberately.**
 
 PostgreSQL 18's entrypoint scans for a cluster left in a pre-18 location and
 exits rather than ignoring it:

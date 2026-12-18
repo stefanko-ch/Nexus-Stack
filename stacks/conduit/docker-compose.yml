@@ -17,7 +17,7 @@
 # asks for it once. Conduit refuses to bind beyond localhost without one.
 #
 # Connector positions in the conduit-data volume (badger DB), which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

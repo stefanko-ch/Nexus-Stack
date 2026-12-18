@@ -50,10 +50,11 @@ Windmill is a developer platform that turns scripts into production-grade workfl
 
 Windmill's database runs `postgres:18-alpine`, matching what upstream ships in its own compose file.
 
-Under the default `rebuild` lifecycle this needs no action: the database is not in the S3 persistence set, so it is recreated from Windmill's own migrations on every spin-up.
+This needs no action across a teardown: the database is not in the S3 persistence set, so it is recreated from Windmill's own migrations on every spin-up.
 
-⚠️ **Under the `snapshot` lifecycle an existing data directory carries
-over physically — and the container will refuse to start, deliberately.**
+⚠️ **A data directory that carries over physically from an older major,
+rather than through a dump, makes the container refuse to start —
+deliberately.**
 
 PostgreSQL 18's entrypoint scans for a cluster left in a pre-18 location and
 exits rather than ignoring it:

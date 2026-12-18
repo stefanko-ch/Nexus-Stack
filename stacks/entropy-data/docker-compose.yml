@@ -24,8 +24,8 @@
 # Licence: Entropy Data's proprietary Community License, not an OSI
 # licence; royalty-free use, no reverse engineering.
 #
-# Data in the entropy-data-db-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the entropy-data-db-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

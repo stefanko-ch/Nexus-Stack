@@ -50,5 +50,4 @@ The volume starts with Zeppelin's tutorial notebooks. The Spark and Flink tutori
 
 Notebooks are in `zeppelin-notebooks`. Interpreter settings changed in the UI are stored in `conf/` inside the container, and are lost when the container is recreated.
 
-- **`rebuild` (default): notebooks do not survive a teardown.** Zeppelin is not in the R2 backup list. Export notes (JSON or `.zpln`) to keep them, or keep them in [Forgejo](forgejo.md).
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**Notebooks do not survive a teardown.** Zeppelin is not in the R2 backup list. Export notes (JSON or `.zpln`) to keep them, or keep them in [Forgejo](forgejo.md).

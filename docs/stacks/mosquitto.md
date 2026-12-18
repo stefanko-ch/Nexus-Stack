@@ -46,5 +46,4 @@ A subscriber sees it on the same topic. Wildcards are `+` for one level and `#` 
 
 Retained messages and persistent sessions are in `mosquitto-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Mosquitto is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Mosquitto is not in the R2 backup list.

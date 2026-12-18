@@ -14,7 +14,7 @@
 # instead, for the UI and for clients.
 #
 # Queues, exchanges and users in the rabbitmq-data volume, which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

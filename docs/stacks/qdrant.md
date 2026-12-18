@@ -126,18 +126,13 @@ Port 6334 is not published on the host and has no tunnel ingress rule. In-cluste
 
 Snapshots get their own volume because Qdrant writes them outside the storage directory. Without it they would live in the container's writable layer and disappear on the next recreate. Docker Compose prefixes both with the project name, so `docker volume ls` shows `qdrant_qdrant_storage` and `qdrant_qdrant_snapshots`.
 
-What survives a teardown depends on the lifecycle mode:
+A teardown **loses the collections**: its untargeted `tofu destroy` deletes the server and its disk, and `s3_restore` has no target for Qdrant. The API key is regenerated along with every other `random_password`.
 
-| Lifecycle | Collections | API key |
-|---|---|---|
-| `rebuild` (`teardown.yml`) | **Lost.** The untargeted `tofu destroy` deletes the server and its disk, and `s3_restore` has no target for Qdrant. | Regenerated along with every other `random_password`. |
-| `snapshot` (`teardown-snapshot.yml`) | **Kept.** The Hetzner disk snapshot captures the root disk, which holds Docker's named volumes. | Unchanged — only `hcloud_server.main` is destroyed, so the OpenTofu state keeps the password. |
-
-After a rebuild the dashboard still holds the old key in local storage and reports *"Your API key is invalid. Please, set a new one."* Fetch the new one from Infisical.
+After a teardown and spin-up the dashboard still holds the old key in local storage and reports *"Your API key is invalid. Please, set a new one."* Fetch the new one from Infisical.
 
 A changed key never locks you out of existing data. Measured on `v1.19.1`: a collection created under one key, with the container restarted on the same volume under a different key, is still listed — the old key gets `401`, the new one sees the collection. The key is configuration, not something written into storage. (This is the opposite of [InfluxDB](influxdb.md), which bakes its credentials in on first start.)
 
-For collections that must outlive a rebuild teardown, either switch the stack to the [snapshot lifecycle](../admin-guides/snapshot-lifecycle.md) or rebuild the collection from source on each spin-up — the usual pattern for embeddings, which are derived data.
+For collections that must outlive a teardown, rebuild them from source on each spin-up — the usual pattern for embeddings, which are derived data.
 
 ### Telemetry
 

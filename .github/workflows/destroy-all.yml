@@ -10,17 +10,16 @@ on:
       delete_data:
         # Opt-in extra steps that wipe what tofu destroy cannot reach:
         # the R2 buckets — persistence (snapshots), data (datalake) and
-        # state (tofu state) — plus the Hetzner disk snapshots from
-        # teardown-snapshot.yml, which survive `tofu destroy` by design
-        # because they live outside Tofu state.
+        # state (tofu state) — plus any Hetzner disk snapshots left over
+        # from the removed snapshot lifecycle, which live outside Tofu
+        # state and so survive `tofu destroy`.
         #
         # Without this, all of it survives destroy-all: a later
         # initial-setup + spin-up reattaches to the existing R2
-        # snapshot history (RFC 0001 decision #6). The Hetzner images
-        # are a different case — they survive but cannot be restored
-        # from, since the destroy rotates the credential epoch (see the
-        # "Handle Hetzner disk snapshots" step). Setting this to
-        # "DESTROY" turns destroy-all into a true one-shot wipe.
+        # snapshot history (RFC 0001 decision #6). Leftover Hetzner
+        # images are a different case — nothing restores from them any
+        # more (see the "Handle Hetzner disk snapshots" step). Setting
+        # this to "DESTROY" turns destroy-all into a true one-shot wipe.
         description: 'Type "DESTROY" to ALSO wipe R2 buckets (snapshots + data + tofu state) and Hetzner disk snapshots. Leave empty to preserve them.'
         required: false
         type: string
@@ -120,8 +119,7 @@ jobs:
 
       - name: Install uv
         # Needed by the Hetzner snapshot cleanup at the end of this
-        # workflow. Version kept in step with .github/actions/
-        # nexus-bootstrap and python-tests.yml.
+        # workflow. Version kept in step with python-tests.yml.
         uses: astral-sh/setup-uv@v3
         with:
           version: '0.11.7'
@@ -541,27 +539,21 @@ jobs:
           echo "✅ All R2 buckets wiped"
 
       - name: Handle Hetzner disk snapshots
-        # Hetzner disk snapshots live OUTSIDE Tofu state on purpose: a
-        # Tofu-managed snapshot would be destroyed by the very
-        # `tofu destroy` it exists to survive. The consequence is that
-        # nothing above this step removes them.
-        #
-        # Leaving one behind is worse than untidy. The stack destroy
-        # above took every random_* resource with it, so the next
-        # initial-setup mints a fresh credential epoch and the epoch
-        # guard in spin-up-snapshot.yml will refuse the old image for
-        # good. It is unrestorable, it keeps billing, and it occupies
-        # one of the 30 per-account snapshot slots — the binding
-        # constraint for multi-tenant projects long before the cost is.
+        # Leftovers of the removed snapshot lifecycle
+        # (spin-up-snapshot.yml / teardown-snapshot.yml). Those images
+        # lived OUTSIDE Tofu state, so nothing above this step removes
+        # them, and nothing in the repository restores from them any
+        # more. They keep billing and occupy one of the account's
+        # snapshot slots until deleted. This step is the one place that
+        # still finds them, by the labels that lifecycle stamped on them;
+        # on an instance that never used it, it finds nothing.
         #
         # WHY THIS IS OPT-IN, like the R2 buckets: a snapshot is data.
-        # Even with the automated restore path closed by the epoch
-        # guard, an operator who ran destroy-all by mistake can still
-        # attach the image to a scratch server and read files off it by
-        # hand. Deleting it by default would remove the last recovery
-        # net from the most destructive workflow in the repo. So the
-        # default lists them and prints the command; delete_data=DESTROY
-        # deletes them.
+        # An operator can still attach the image to a scratch server and
+        # read files off it by hand. Deleting it by default would remove
+        # that last recovery net from the most destructive workflow in
+        # the repo. So the default lists them and prints the command;
+        # delete_data=DESTROY deletes them.
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           DOMAIN: ${{ secrets.DOMAIN }}
@@ -572,8 +564,7 @@ jobs:
           # "$GITHUB_WORKSPACE": that variable exists only on the runner and
           # would expand to an empty path on a normal machine, failing before
           # snapshot-purge ever runs. From a repo checkout, plain `uv run`
-          # resolves the project itself. Matches the command in
-          # docs/admin-guides/snapshot-lifecycle.md.
+          # resolves the project itself.
           PURGE="uv run python -m nexus_deploy snapshot-purge \\
             --domain-slug $DOMAIN_SLUG --apply"
 
@@ -611,10 +602,9 @@ jobs:
               echo "      behind keeps billing and holds an account slot."
             fi
             echo ""
-            echo "   These can no longer be restored from: the destroy above"
-            echo "   rotated every generated credential, so the epoch guard"
-            echo "   will reject them. They remain only as a manual recovery"
-            echo "   path (attach to a scratch server and copy files off)."
+            echo "   Nothing restores from them any more: the snapshot lifecycle"
+            echo "   was removed. They remain only as a manual recovery path"
+            echo "   (attach to a scratch server and copy files off)."
             echo ""
             echo "   To delete them: re-run with delete_data=DESTROY, or run"
             echo "     HCLOUD_TOKEN=<token> $PURGE"
@@ -645,7 +635,7 @@ jobs:
             echo "   - R2 persistence bucket (snapshots)"
             echo ""
             echo "   Preserved but NOT reusable — see the step above:"
-            echo "   - Hetzner disk snapshots (credential epoch rotated)"
+            echo "   - leftover Hetzner disk snapshots, if any"
             echo ""
             echo "   To wipe these too, re-run with delete_data=DESTROY."
           fi

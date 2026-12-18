@@ -70,8 +70,7 @@ The community image's maintainer rebuilds existing tags in place to pick up base
 
 Data is in `oracle-data`.
 
-- **`rebuild` (default): it does not survive a teardown.** Oracle is not in the R2 backup list.
-- **`snapshot`: it survives**, because the whole disk is imaged.
+**It does not survive a teardown.** Oracle is not in the R2 backup list.
 
 ### Licence
 

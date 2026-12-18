@@ -59,7 +59,7 @@ The container starts in `DOCKER_INFLUXDB_INIT_MODE=setup`, so the organisation, 
 
 Setup runs once. On a later spin-up the volume already holds an initialised database and the init variables are ignored.
 
-That matters if the generated credentials ever change while the volume survives: InfluxDB would keep the old password and token, while Infisical showed the new ones. The two lifecycles do not produce that state on their own — in `rebuild` mode the volume is destroyed along with the server, so setup runs fresh against the new values; in `snapshot` mode the volume and the OpenTofu state survive together, so the values do not change. It becomes possible only if a `random_password` is replaced by hand. If you do that, rotate inside InfluxDB too — the environment variables will not do it for you. This is the same property as every other stack that initialises from environment on first run.
+That matters if the generated credentials ever change while the volume survives: InfluxDB would keep the old password and token, while Infisical showed the new ones. A teardown does not produce that state on its own — the volume is destroyed along with the server, so setup runs fresh against the new values. It becomes possible only if a `random_password` is replaced by hand. If you do that, rotate inside InfluxDB too — the environment variables will not do it for you. This is the same property as every other stack that initialises from environment on first run.
 
 ### Writing from Telegraf
 

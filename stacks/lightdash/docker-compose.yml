@@ -20,7 +20,7 @@
 # chart images are not available.
 #
 # Data in the lightdash-db-data and lightdash-s3-data volumes, which survive
-# a restart and the snapshot lifecycle, not a rebuild teardown.
+# a restart, not a teardown.
 # =============================================================================
 
 x-lightdash-env: &lightdash-env

@@ -74,5 +74,4 @@ The JVM may use 70 % of the 1.5 GB container limit. It used about 400 MB when id
 
 Databases are in `arcadedb-databases`, users and server settings in `arcadedb-config`.
 
-- **`rebuild` (default): they do not survive a teardown.** ArcadeDB is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** ArcadeDB is not in the R2 backup list.

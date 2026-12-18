@@ -224,8 +224,9 @@ _DATA_DIRS: dict[str, tuple[str, str]] = {
 
 # Backed-up bind mounts that replaced a named volume, keyed by service:
 # (host path, owner, the old volume). Rendered with _render_notebook_prep,
-# which copies a still-existing volume into the empty directory once, so a
-# server on the snapshot lifecycle keeps what the volume held.
+# which copies a still-existing volume into the empty directory once. Only a
+# server restored by the removed snapshot lifecycle could still hold such a
+# volume; on a freshly built one there is nothing to copy.
 _MIGRATED_DATA_DIRS: dict[str, tuple[str, str, str]] = {
     # Open WebUI in the ollama stack (compose project `ollama`).
     "ollama": ("/mnt/nexus-data/open-webui", "0:0", "ollama_open-webui-data"),

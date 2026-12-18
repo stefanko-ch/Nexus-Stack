@@ -169,8 +169,7 @@ _EXACT_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 # Not covered: `docs/**`. A copy-paste command in prose drifting from the
 # pin is a documentation inconsistency, not an unreproducible run, and a
 # guardrail over prose invites false positives on text that deliberately
-# shows an older form. The two occurrences in
-# docs/admin-guides/snapshot-lifecycle.md were brought in line by hand.
+# shows an older form.
 _WRANGLER_FILES = sorted(
     (
         *_FILES,
@@ -495,7 +494,7 @@ def test_the_fallback_rules_see_the_lines_they_are_meant_to_see() -> None:
     captures = {
         str(path) for path in _FILES for _, line in _script_lines(path) if _ERR_CAPTURE.match(line)
     }
-    for name in ("destroy-all.yml", "teardown.yml", "teardown-snapshot.yml"):
+    for name in ("destroy-all.yml", "teardown.yml"):
         assert any(name in path for path in captures), (
             f"{name} captures no diagnostic any more — either the rules "
             "stopped finding the assignments, or the workflow changed shape"

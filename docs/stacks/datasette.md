@@ -52,5 +52,4 @@ Datasette has no login, and it serves its databases read-only. Anyone who passes
 
 The databases live in the `datasette-data` volume.
 
-- **`rebuild` (default): they do not survive a teardown.** Datasette is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Datasette is not in the R2 backup list.

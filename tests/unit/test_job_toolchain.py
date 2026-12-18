@@ -36,8 +36,6 @@ LIFECYCLE = [
     "spin-up.yml",
     "teardown.yml",
     "destroy-all.yml",
-    "spin-up-snapshot.yml",
-    "teardown-snapshot.yml",
 ]
 
 # Tools outside the job image's baseline, and what makes them available.
@@ -226,7 +224,7 @@ def test_the_rule_sees_the_tools_it_is_about() -> None:
         (
             [
                 {"uses": "astral-sh/setup-uv@v3"},
-                {"run": "uv run python -m nexus_deploy snapshot-prune"},
+                {"run": "uv run python -m nexus_deploy snapshot-purge"},
             ],
             [],
         ),

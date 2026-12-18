@@ -169,18 +169,13 @@ DuckDB sizes its default `memory_limit` from the host's RAM, not from the contai
 
 ### Persistence
 
-The database lives in `/mnt/nexus-data/duckdb` on the host, mounted at `/data`:
-
-- **Snapshot lifecycle** (`lifecycle_mode = snapshot`): the directory is part of the disk snapshot and survives teardown.
-- **Rebuild lifecycle** (`lifecycle_mode = rebuild`): the directory is the `duckdb-data` target in `src/nexus_deploy/s3_restore.py::standard_targets`, so it survives as well when R2 persistence is on (`NEXUS_S3_PERSISTENCE=true`). The teardown stops the stack, then copies the directory to `snapshots/<timestamp>/duckdb/data/` on R2. The next spin-up copies it back before the stack starts.
+The database lives in `/mnt/nexus-data/duckdb` on the host, mounted at `/data`. The directory is the `duckdb-data` target in `src/nexus_deploy/s3_restore.py::standard_targets`, so it survives a teardown when R2 persistence is on (`NEXUS_S3_PERSISTENCE=true`). The teardown stops the stack, then copies the directory to `snapshots/<timestamp>/duckdb/data/` on R2. The next spin-up copies it back before the stack starts.
 
 The stop is what makes the copy consistent. Under `tini` the server exits in well under a second and closes the file before rclone reads it.
 
 The copy has to be the whole directory, not `nexus.duckdb` alone. A stopped server does not necessarily checkpoint first, so recent writes can still be in `nexus.duckdb.wal`. In a test on 2.0.0, 100,001 rows sat in an 800 KB WAL next to a 12 KB database file after `docker compose stop`. A copy of both files restored every row.
 
 A snapshot taken while DuckDB was disabled has no `duckdb/` prefix. Restoring from it leaves the directory empty, and the server starts with a new database.
-
-See [Snapshot lifecycle](../admin-guides/snapshot-lifecycle.md) for how the two modes differ.
 
 A file written by DuckDB 2.0's default storage format cannot be opened by DuckDB 1.x. That matters only if you copy `nexus.duckdb` off the server and open it with an older client.
 

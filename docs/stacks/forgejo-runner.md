@@ -243,9 +243,9 @@ Probed on 2026-09-17 inside the stack's own daemon:
 Jobs run as root, so nothing needs `sudo`, and nothing may use it.
 
 Nexus-Stack's own lifecycle workflows (Initial Setup, Setup Control
-Plane, Spin Up, Teardown, Destroy All and the snapshot pair) install what
-they need beyond that list themselves, so they run unchanged on GitHub
-and on this runner (#884):
+Plane, Spin Up, Teardown and Destroy All) install what they need beyond
+that list themselves, so they run unchanged on GitHub and on this runner
+(#884):
 
 | Tool | Installed by |
 |---|---|
@@ -295,7 +295,7 @@ that commit, since `ls-remote` cannot see it:
 | `actions/cache` (pinned SHA) | yes | the lifecycle workflows, `initial-setup`, `changelog-parse`, `toggle-silent-mode` |
 | `actions/setup-node` (`@v5` and a pinned SHA) | yes | `setup-control-plane`, `spin-up`, `changelog-parse` |
 | `actions/upload-artifact@v4` | yes | `python-tests` |
-| `astral-sh/setup-uv@v3` | yes | `nexus-bootstrap`, the lifecycle workflows, `python-tests` |
+| `astral-sh/setup-uv@v3` | yes | the lifecycle workflows, `python-tests` |
 | `opentofu/setup-opentofu` | **no** — no longer used | — |
 | `raven-actions/actionlint` | **no** | `validate-workflows` |
 | `googleapis/release-please-action` | **no** | `release-please` |

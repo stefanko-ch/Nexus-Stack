@@ -66,5 +66,4 @@ The app (UI, scheduler and API in one container) used about 800 MB after the dem
 
 Connections, profiles, tests and results are in TestGen's PostgreSQL (`testgen-db-data`).
 
-- **`rebuild` (default): they do not survive a teardown.** TestGen is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** TestGen is not in the R2 backup list.

@@ -118,8 +118,7 @@ Three settings make the api-server work behind the tunnel; each is commented in 
 
 Checked against `src/nexus_deploy/s3_restore.py`: Airflow is **not** in `standard_targets()`.
 
-- **`rebuild` mode:** the metadata database (run history, connections, variables, users), the DAGs volume and the task logs are destroyed with the server. The next spin-up starts an empty Airflow with a freshly created admin user. Keep DAGs somewhere else — in Git — and treat connections and variables as configuration to recreate.
-- **`snapshot` mode:** all three are named Docker volumes on the server's root disk, which the snapshot images, so they come back as they were.
+The metadata database (run history, connections, variables, users), the DAGs volume and the task logs are destroyed with the server. The next spin-up starts an empty Airflow with a freshly created admin user. Keep DAGs somewhere else — in Git — and treat connections and variables as configuration to recreate.
 
 ### Quick check
 
@@ -140,4 +139,4 @@ The response reports `metadatabase`, `scheduler`, `triggerer` and `dag_processor
 ### Not wired up yet
 
 - **DAG sync from Forgejo.** DAGs have to be copied into the volume by hand.
-- **Persistence in `rebuild` mode.** The metadata database is not part of the R2 snapshot layer.
+- **Persistence across a teardown.** The metadata database is not part of the R2 snapshot layer.

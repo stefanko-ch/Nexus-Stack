@@ -94,3 +94,38 @@ up. From then on the update workflow works.
 The workflow runs on GitHub only. A stack whose repository lives on a
 Forgejo instance, as Nexus-Conductor's user stacks do, is updated by the
 system that manages it.
+
+## The snapshot lifecycle was removed
+
+Releases before the removal shipped a second lifecycle pair,
+**Lifecycle: Spin Up (Snapshot)** and **Lifecycle: Teardown (Snapshot)**,
+which imaged the server's disk at Hetzner and restored it, chosen by the
+*Lifecycle* setting on the Control Plane's Settings page. From this release
+on there is one pair, and every spin-up builds a fresh server and restores
+from the R2 backup.
+
+**If your stack ran on the rebuild pair** — the default, and what the
+Settings page showed as *Rebuild* — nothing changes for you.
+
+**If it ran on the snapshot pair**, its data outside the stacks the R2
+backup covers lives only in the disk snapshot, and the new release cannot
+restore that. Move it across *before* updating, on the old release:
+
+1. Spin it up with **Lifecycle: Spin Up (Snapshot)**, so the disk comes back.
+2. On the Settings page, switch *Lifecycle* to *Rebuild*.
+3. Tear it down with **Lifecycle: Teardown (Rebuild)**. That writes the R2
+   backup the new release restores from.
+4. Update as described above.
+
+Only the stacks in `standard_targets()` in `src/nexus_deploy/s3_restore.py`
+are carried across this way; data of any other stack does not survive it,
+just as it does not survive any teardown now. See
+[What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+
+**Leftover disk snapshots** keep costing storage at Hetzner until deleted.
+Nothing restores from them any more. Delete them in the Hetzner Cloud
+Console, or run **Destroy All** with `delete_data=DESTROY`, which deletes
+every snapshot labelled for the stack along with everything else.
+
+The Control Plane drops the old *Lifecycle* setting on its next deploy, so
+the Settings page no longer shows it.

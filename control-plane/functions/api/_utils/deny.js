@@ -50,10 +50,10 @@ export function forbidden(message, reason) {
  * Whether a denial from one of the guards says "the deployment is broken"
  * rather than "not you".
  *
- * For callers that use a guard to ASK about standing instead of to refuse —
- * /api/lifecycle reports `canEdit` so the page can render the control as
- * read-only. Reporting a broken deployment as "not you" would hide it
- * behind a page that looks deliberately read-only to everyone.
+ * For callers that use a guard to ASK about standing instead of to refuse,
+ * for example to render a control read-only. Reporting a broken deployment
+ * as "not you" would hide it behind a page that looks deliberately
+ * read-only to everyone.
  */
 export function isConfigurationDenial(response) {
   return response?.headers?.get(DENIAL_KIND_HEADER) === 'configuration';

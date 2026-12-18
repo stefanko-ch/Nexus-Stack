@@ -44,8 +44,7 @@ No headless browser runs with this stack, so scheduled deliveries and Slack unfu
 
 The organization, users, projects and charts are in `lightdash-db`, and exports in `lightdash-s3`.
 
-- **`rebuild` (default): the data does not survive a teardown.** Lightdash is not in the R2 backup list. Keep the dbt project in Git; charts and dashboards would have to be rebuilt.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** Lightdash is not in the R2 backup list. Keep the dbt project in Git; charts and dashboards would have to be rebuilt.
 
 ### Architecture
 

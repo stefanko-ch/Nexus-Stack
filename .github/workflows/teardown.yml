@@ -1,4 +1,4 @@
-name: "Lifecycle: Teardown (Rebuild)"
+name: "Lifecycle: Teardown"
 
 on:
   workflow_dispatch:

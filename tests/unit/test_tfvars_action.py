@@ -173,7 +173,7 @@ def test_the_forgejo_flag_is_a_bare_boolean(tmp_path: Path) -> None:
 
 
 def test_the_server_type_line_keeps_the_shape_other_steps_read(tmp_path: Path) -> None:
-    # teardown-snapshot.yml reads the type back with grep and sed.
+    # select-capacity rewrites this line in place, matching on its shape.
     path = write_stack(tmp_path)
     line = next(ln for ln in path.read_text().splitlines() if ln.startswith("server_type"))
     assert re.fullmatch(r'server_type\s+= "cx43"', line), line

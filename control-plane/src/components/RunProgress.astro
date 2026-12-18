@@ -9,8 +9,8 @@
 // The step list is NOT hardcoded anywhere. M is counted from
 // /actions/runs/{id}/jobs on every poll, so a step added to a workflow
 // later appears here with no change to the Control Plane, and M can grow
-// mid-run (the snapshot lifecycle's second job only reports its steps
-// once the first job finishes).
+// mid-run (a later job of a multi-job workflow only reports its steps
+// once the job before it finishes).
 //
 // Subscribes to window.NS.status — the single poller in StacksShared —
 // rather than fetching on its own.

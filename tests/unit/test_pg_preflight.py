@@ -353,7 +353,8 @@ def test_the_failure_message_carries_what_the_operator_needs(tmp_path: Path) -> 
     # A bind mount, so the discard command has to be the one that works
     # on a directory — see the dedicated test below.
     assert f"find {tmp_path} -mindepth 1 -delete" in message
-    assert "snapshot lifecycle" in message
+    # The pointer to the removed snapshot-lifecycle guide is gone with it.
+    assert "snapshot-lifecycle.md" not in message
 
 
 def test_the_rendered_script_is_valid_bash() -> None:
@@ -378,15 +379,16 @@ def test_paths_with_spaces_survive_the_shell(tmp_path: Path) -> None:
     assert len(result.mismatches) == 1
 
 
-def test_module_docstring_names_the_lifecycle_that_can_reach_this() -> None:
-    """The check is unreachable on the rebuild path, and someone reading
-    the module should learn that before wondering why it never fires."""
+def test_module_docstring_says_why_it_normally_finds_nothing() -> None:
+    """A teardown destroys the data directory, so the check normally never
+    fires, and someone reading the module should learn that before
+    wondering why."""
     from nexus_deploy import pg_preflight
 
     assert pg_preflight.__doc__ is not None
-    doc = textwrap.dedent(pg_preflight.__doc__)
-    assert "snapshot" in doc
-    assert "rebuild" in doc
+    doc = " ".join(textwrap.dedent(pg_preflight.__doc__).split())
+    assert "Normally it finds nothing" in doc
+    assert "removed snapshot lifecycle" in doc
 
 
 # ---------------------------------------------------------------------------

@@ -77,8 +77,9 @@ stacks the data does survive a teardown. That path crosses majors cleanly:
 `pg_dump` produces a logical dump, and `pg_restore` loads it into the fresh
 18 cluster the next spin-up creates. No manual step.
 
-⚠️ **Under the `snapshot` lifecycle an existing data directory carries
-over physically — and the container will refuse to start, deliberately.**
+⚠️ **A data directory that carries over physically from an older major,
+rather than through a dump, makes the container refuse to start —
+deliberately.**
 
 PostgreSQL 18's entrypoint scans for a cluster left in a pre-18 location and
 exits rather than ignoring it:

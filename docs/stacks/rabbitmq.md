@@ -49,5 +49,4 @@ The queue and its message show up in the management UI under **Queues and Stream
 
 Queues, exchanges, users and durable messages are in `rabbitmq-data`. The password takes effect when that volume is first created. After that, RabbitMQ keeps the user it made, as a database keeps its initial password.
 
-- **`rebuild` (default): the data does not survive a teardown.** RabbitMQ is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** RabbitMQ is not in the R2 backup list.
