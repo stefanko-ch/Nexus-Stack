@@ -15,20 +15,30 @@ remote command, and neither can a `-n` that belongs to a remote `sed -n`.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = sorted(
-    [*ROOT.glob(".github/workflows/*.y*ml"), *ROOT.glob(".github/actions/*/action.y*ml")]
+    [*ROOT.glob(".github/workflows/*.y*ml"), *ROOT.glob(".github/actions/**/action.y*ml")]
 )
-TIMEOUT_SSH = re.compile(r"\btimeout\s+(?:-\S+\s+)*\d+[smh]?\s+ssh\b(?P<rest>.*)")
+# timeout's options may carry their argument as the next word (`-k 5`,
+# `--signal KILL`), and the duration may be fractional (`60.0`).
+TIMEOUT_SSH = re.compile(
+    r"\btimeout\s+"
+    r"(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*"
+    r"\d+(?:\.\d+)?[smhd]?\s+ssh\b(?P<rest>.*)"
+)
+CONTINUATION = re.compile(r"\\\n[ \t]*")
 
 
 def _offenders(text: str) -> list[str]:
     bad = []
-    for line in text.splitlines():
+    # One logical shell command per entry: an ssh split over `\` lines
+    # keeps its flags on the following line.
+    for line in CONTINUATION.sub(" ", text).splitlines():
         if line.lstrip().startswith("#"):
             continue
         m = TIMEOUT_SSH.search(line)
@@ -46,7 +56,7 @@ _WITH_ARG = set("BbcDEeFIiJLlmOoPpQRSWw")
 def _local_flags(args: str) -> set[str]:
     """Single-letter ssh flags given before the destination."""
     flags: set[str] = set()
-    tokens = args.split()
+    tokens = _words(args)
     i = 0
     while i < len(tokens) and tokens[i].startswith("-") and len(tokens[i]) > 1:
         for pos, ch in enumerate(tokens[i][1:], start=1):
@@ -57,6 +67,23 @@ def _local_flags(args: str) -> set[str]:
             flags.add(ch)
         i += 1
     return flags
+
+
+def _words(args: str) -> list[str]:
+    """Shell words, so a quoted `-o 'ProxyCommand=ssh -n …'` stays one.
+
+    The line may end inside a quote that closes further down; the words
+    read before that point are all the flag scan needs.
+    """
+    lex = shlex.shlex(args, posix=True)
+    lex.whitespace_split = True
+    words: list[str] = []
+    try:
+        for word in lex:
+            words.append(word)
+    except ValueError:
+        pass
+    return words
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: str(p.relative_to(ROOT)))
@@ -77,6 +104,28 @@ def test_detector_flags_the_original_line() -> None:
     # A -n that belongs to the remote command protects nothing locally.
     remote = "timeout 60 ssh nexus 'docker --version | sed -n \"s/,.*//p\"'"
     assert _offenders(remote) == [remote]
+    # Nor does one inside a quoted option value.
+    proxy = "timeout 60 ssh -o 'ProxyCommand=ssh -n -W %h:%p bastion' nexus true"
+    assert _offenders(proxy) == [proxy]
+
+
+def test_detector_reads_every_timeout_form() -> None:
+    for prefix in (
+        "timeout 60.0",
+        "timeout -k 5 60",
+        "timeout -k5 60",
+        "timeout --signal KILL 60s",
+    ):
+        line = f"{prefix} ssh nexus true"
+        assert _offenders(line) == [line], prefix
+        assert _offenders(f"{prefix} ssh -n nexus true") == [], prefix
+
+
+def test_detector_joins_continued_lines() -> None:
+    assert _offenders("timeout 60 ssh \\\n  -n nexus true") == []
+    assert _offenders("timeout 60 ssh \\\n  -o BatchMode=yes nexus true") == [
+        "timeout 60 ssh  -o BatchMode=yes nexus true"
+    ]
 
 
 def test_the_files_are_found() -> None:
