@@ -8,12 +8,16 @@
 #    - All other services are disabled by default
 # 2. Update existing services metadata (subdomain, port, description, core, public)
 #    while preserving the enabled state from D1 (user's Control Plane choice)
+# 2.5 When the run was dispatched with a service list, set enabled to that
+#    list plus the core services: that is what the run deployed
 # 3. Set deployed = enabled for all services (mark as deployed)
 #
 # Environment variables required:
 #   CLOUDFLARE_API_TOKEN  - Cloudflare API token with D1 access
 #   CLOUDFLARE_ACCOUNT_ID - Cloudflare account ID
 #   DOMAIN                - Domain for database name derivation
+# Optional:
+#   ENABLED_SERVICES_INPUT - the workflow's `enabled_services` input
 # =============================================================================
 
 set -euo pipefail
@@ -444,6 +448,38 @@ else
   echo "  ⚠️ services.yaml not found - skipping firewall sync"
 fi
 
+# Step 2.5: Record a dispatched service list as `enabled`.
+#
+# A run dispatched with `enabled_services` (Nexus-Conductor's "Default
+# services", initial-setup) deployed that list plus the core services and
+# never read D1. Without this step Step 3 would copy D1's older `enabled`
+# into `deployed`, and the Control Plane would show running stacks as off.
+# It runs BEFORE Step 3 on purpose — unlike Step 4.5 — because these
+# containers were started by this very run, so `deployed = 1` is true.
+# An empty input means the run read D1 itself; nothing to record then.
+# An input with no names in it (" , ") is a list, as the tfvars step
+# treats it: that run deployed the core services only, and says so.
+if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
+  echo "  Recording the dispatched service list as enabled..."
+  if ! RECORD_SQL=$(ENABLED_SERVICES="$ENABLED_SERVICES_INPUT" python3 .github/scripts/record-enabled-services.py); then
+    echo "  ❌ The dispatched service list could not be turned into SQL (see above)" >&2
+    exit 1
+  fi
+  if [ -n "$RECORD_SQL" ]; then
+    RECORD_FAILED=0
+    RECORD_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$RECORD_SQL" 2>&1) || RECORD_FAILED=1
+    if [ "$RECORD_FAILED" -ne 0 ]; then
+      SANITIZED_ERROR=$(sanitize_error "$RECORD_OUTPUT")
+      echo "  ❌ Failed to record the dispatched service list in D1" >&2
+      echo "     The stacks are deployed, but the Control Plane will show D1's older selection." >&2
+      echo "  Error: ${SANITIZED_ERROR:-(no output)}" >&2
+      exit 1
+    fi
+    # Only wrangler's exit status was read here, not the rows themselves.
+    echo "  ✅ D1 accepted the update recording the dispatched list (plus core services) as enabled"
+  fi
+fi
+
 # Step 3: Sync deployed state (set deployed = enabled for all)
 echo "  Syncing deployed state..."
 SQL="UPDATE services SET deployed = enabled, updated_at = datetime('now') WHERE deployed != enabled"
@@ -496,17 +532,33 @@ fi
 #      Control Plane shows the service as "selected, pending deploy".
 #   2. Next spin-up: deploy.sh sees enabled = 1, starts the container,
 #      Step 3 propagates deployed = 1.
+#
+# Only the core services of THIS services.yaml, not every row with
+# `core = 1`: Step 1 never touches a row services.yaml no longer has, so a
+# retired core service keeps the flag in D1. Turning it on would undo
+# Step 2.5, and the next spin-up reading D1 would fail on a name the tfvars
+# generator does not know.
 echo "  Enforcing core = 1 → enabled = 1 invariant..."
 set +e
-WRANGLER_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" \
-  --remote --command "UPDATE services SET enabled = 1, updated_at = datetime('now') WHERE core = 1 AND enabled = 0;" 2>&1)
-WRANGLER_EXIT=$?
+CORE_SQL=$(python3 .github/scripts/record-enabled-services.py --core-invariant)
+CORE_SQL_EXIT=$?
 set -e
-if [ $WRANGLER_EXIT -eq 0 ]; then
-  echo "  ✅ Core-services invariant enforced"
+if [ $CORE_SQL_EXIT -ne 0 ]; then
+  echo "  ⚠️ Could not read the core services from services.yaml; invariant not enforced" >&2
+elif [ -z "$CORE_SQL" ]; then
+  echo "  ℹ️  services.yaml names no core services; nothing to enforce"
 else
-  SANITIZED_ERROR=$(sanitize_error "$WRANGLER_OUTPUT")
-  echo "  ⚠️ Core-services invariant UPDATE had issues: $SANITIZED_ERROR" >&2
+  set +e
+  WRANGLER_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" \
+    --remote --command "$CORE_SQL" 2>&1)
+  WRANGLER_EXIT=$?
+  set -e
+  if [ $WRANGLER_EXIT -eq 0 ]; then
+    echo "  ✅ Core-services invariant enforced"
+  else
+    SANITIZED_ERROR=$(sanitize_error "$WRANGLER_OUTPUT")
+    echo "  ⚠️ Core-services invariant UPDATE had issues: ${SANITIZED_ERROR:-(no output)}" >&2
+  fi
 fi
 
 # Step 5: Final verification — every service in services.yaml is in D1.
