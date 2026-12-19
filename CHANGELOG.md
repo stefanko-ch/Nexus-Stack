@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.92.1](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.92.0...v0.92.1) (2026-12-19)
+
+
+### 🐛 Bug Fixes
+
+* **ci:** Keep the host-facts ssh in spin-up off standard input ([#1056](https://github.com/stefanko-ch/Nexus-Stack/issues/1056)) ([abaa656](https://github.com/stefanko-ch/Nexus-Stack/commit/abaa656fffbf3ccd49492220848d10fc3052d6eb))
+* **ci:** Record a dispatched service list in D1 after a spin-up ([#1055](https://github.com/stefanko-ch/Nexus-Stack/issues/1055)) ([1e9deee](https://github.com/stefanko-ch/Nexus-Stack/commit/1e9deeedf8d1a061010987a8ef9feff807dd0a24))
+
 ## [0.92.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.91.5...v0.92.0) (2026-11-19)
 
 
