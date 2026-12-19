@@ -25,10 +25,13 @@ FILES = sorted(
     [*ROOT.glob(".github/workflows/*.y*ml"), *ROOT.glob(".github/actions/**/action.y*ml")]
 )
 # timeout's options may carry their argument as the next word (`-k 5`,
-# `--signal KILL`), and the duration may be fractional (`60.0`).
+# `--signal KILL`), and the duration may be fractional (`60.0`). The two
+# option forms are kept disjoint by the lookahead: overlapping ones let
+# a line of repeated options be split many ways (CodeQL, ReDoS).
+_TAKES_ARG = r"(?:-[ks]|--kill-after|--signal)"
 TIMEOUT_SSH = re.compile(
     r"\btimeout\s+"
-    r"(?:(?:-[ks]|--kill-after|--signal)\s+\S+\s+|-\S+\s+)*"
+    rf"(?:{_TAKES_ARG}\s+\S+\s+|(?!{_TAKES_ARG}\s)-\S+\s+)*"
     r"\d+(?:\.\d+)?[smhd]?\s+ssh\b(?P<rest>.*)"
 )
 CONTINUATION = re.compile(r"\\\n[ \t]*")
@@ -119,6 +122,14 @@ def test_detector_reads_every_timeout_form() -> None:
         line = f"{prefix} ssh nexus true"
         assert _offenders(line) == [line], prefix
         assert _offenders(f"{prefix} ssh -n nexus true") == [], prefix
+
+
+def test_detector_regex_is_linear_on_repeated_options() -> None:
+    import time
+
+    start = time.perf_counter()
+    assert _offenders("timeout " + "-k -! " * 24 + "x") == []
+    assert time.perf_counter() - start < 0.5
 
 
 def test_detector_joins_continued_lines() -> None:
