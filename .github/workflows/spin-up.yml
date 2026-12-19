@@ -928,8 +928,14 @@ jobs:
           # the command substitutions must be evaluated by the shell on the
           # server, not by this one. Double quotes would expand them here,
           # against the runner's empty environment, and ship three blanks.
+          #
+          # `-n` keeps ssh off standard input. `timeout` runs its command in
+          # a background process group, and on a runner that gives steps a
+          # terminal, as act does, the kernel stops ssh with SIGTTIN the
+          # moment it reads that terminal. timeout did not end the stopped
+          # process, and the step hung until ssh was killed by hand.
           # shellcheck disable=SC2016
-          if HOST_FACTS=$(timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=15 nexus \
+          if HOST_FACTS=$(timeout 60 ssh -n -o BatchMode=yes -o ConnectTimeout=15 nexus \
                 '. /etc/os-release 2>/dev/null && printf "OS=%s\n" "$PRETTY_NAME";
                  printf "DISK=%s\n" "$(df -BG --output=size / 2>/dev/null | tail -1 | tr -d " G")";
                  printf "DOCKER=%s\n" "$(docker --version 2>/dev/null | sed -n "s/^Docker version \([^,]*\),.*/\1/p")"' 2>/dev/null); then
