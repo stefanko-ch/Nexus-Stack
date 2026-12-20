@@ -16,7 +16,7 @@
 # Access. Its built-in Iceberg REST and Lance REST side services are off.
 #
 # Metadata in an embedded H2 database in the gravitino-data volume, which
-# survives a restart and the snapshot lifecycle, not a rebuild teardown.
+# survives a restart, not a teardown.
 # H2 is Gravitino's default store and meant for trying it out: Gravitino
 # makes no durability promise for it (see docs/stacks/gravitino.md).
 # =============================================================================

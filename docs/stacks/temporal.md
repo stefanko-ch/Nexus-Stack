@@ -133,14 +133,9 @@ The password reaches the stack as `TEMPORAL_DB_PASSWORD` in `stacks/temporal/.en
 
 ### Persistence
 
-What survives a teardown depends on the lifecycle mode ([Lifecycle](../concepts/lifecycle.md)):
+Workflow history, running workflows and namespaces are **lost** in a teardown ([Lifecycle](../concepts/lifecycle.md)): `temporal-db` is not among the `s3_restore` targets (`standard_targets()` in `src/nexus_deploy/s3_restore.py`), so every spin-up starts with an empty database. The schema job rebuilds the schema and the namespace job recreates `default`.
 
-| Lifecycle | Workflow history, running workflows, namespaces |
-|---|---|
-| `rebuild` (default) | **Lost.** `temporal-db` is not among the `s3_restore` targets (`standard_targets()` in `src/nexus_deploy/s3_restore.py`), so every spin-up starts with an empty database. The schema job rebuilds the schema and the namespace job recreates `default`. |
-| `snapshot` | **Kept.** `temporal-db` stores its data at `/mnt/nexus-data/temporal/db` on the server's disk, which the Hetzner snapshot images. |
-
-Under `rebuild`, a workflow that is sleeping or waiting for a signal when the teardown runs does not resume afterwards — it no longer exists. Workers reconnect fine; they simply find nothing to do. Plan long waits accordingly, or switch the deployment to the snapshot lifecycle.
+A workflow that is sleeping or waiting for a signal when the teardown runs does not resume afterwards — it no longer exists. Workers reconnect fine; they simply find nothing to do. Plan long waits accordingly.
 
 ### Dynamic config
 
@@ -159,12 +154,12 @@ Here the migration is automatic: `temporal-schema-setup` runs `update-schema` fr
 
 `test_compose_fallbacks_match_the_declared_version` catches a fallback that disagrees with `services.yaml`. **Nothing checks that the server and admin-tools versions match each other** — check it by hand. The UI (`temporalio/ui`) has its own version line and can move independently.
 
-Upstream does publish minor tags (`1.32`); exact tags are used because a moving tag would change the running version on a re-pull without anyone deciding to upgrade. Under `rebuild` the one-minor-at-a-time rule matters less — the database starts empty on every spin-up — but a deployment on the snapshot lifecycle carries its data forward and must respect it.
+Upstream does publish minor tags (`1.32`); exact tags are used because a moving tag would change the running version on a re-pull without anyone deciding to upgrade. Across a teardown the one-minor-at-a-time rule matters less, because the database starts empty on every spin-up.
 
 ### Troubleshooting
 
 - **`docker ps -a` shows `temporal-schema-setup` or `temporal-create-namespace` as Exited (0)** — expected; both are one-shot jobs.
-- **Exited (1) on `temporal-schema-setup`** — read `docker logs temporal-schema-setup`. `password authentication failed` on a deployment using the snapshot lifecycle means the database on disk was initialised with a different password than the current one; Postgres only applies `POSTGRES_PASSWORD` on first init.
+- **Exited (1) on `temporal-schema-setup`** — read `docker logs temporal-schema-setup`. `password authentication failed` means the database on disk was initialised with a different password than the current one; Postgres only applies `POSTGRES_PASSWORD` on first init.
 - **Exited (1) on `temporal-create-namespace`** — its log prints the last error from `temporal operator namespace create` after 30 attempts, two seconds apart.
 - **`Namespace default is not found`** from an SDK — the namespace job did not run to completion; check its log as above.
 - **An SDK cannot connect to `https://temporal.YOUR_DOMAIN`** — expected. That hostname serves the Web UI over HTTPS through Cloudflare Access. Workers use `temporal:7233` inside the stack, or the SSH forward from a laptop.

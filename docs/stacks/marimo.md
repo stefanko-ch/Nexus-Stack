@@ -46,7 +46,7 @@ The Marimo container is a thin gRPC client — the driver-JVM lives in the dedic
 
 ### Quickstart
 
-Notebooks live in `/app/notebooks`, bind-mounted from `/mnt/nexus-data/marimo/notebooks` on the host. In the `rebuild` lifecycle a teardown copies it to R2 and the next spin-up restores it, so edits survive even when they were never pushed.
+Notebooks live in `/app/notebooks`, bind-mounted from `/mnt/nexus-data/marimo/notebooks` on the host. A teardown copies it to R2 and the next spin-up restores it, so edits survive even when they were never pushed.
 
 Seven seed notebooks ship under `nexus_seeds/marimo/` and land in `/app/notebooks/<repo>/` on **first** Marimo container launch. The seeds live in the Forgejo workspace repo, and Marimo's entrypoint runs the `git clone` when `FORGEJO_REPO_URL` is set in its env — see [`stacks/marimo/docker-compose.yml`](../../stacks/marimo/docker-compose.yml). On a Marimo-only install without Forgejo you'll see an empty `/app/notebooks/` directory and need to author your own notebooks via the UI. With Forgejo enabled, open from `https://marimo.<your-domain>` and hit **Run all** on whichever seed matches what you're trying to learn:
 

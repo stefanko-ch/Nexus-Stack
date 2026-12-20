@@ -40,5 +40,4 @@ Binary logging is on by default in MySQL 8.4, in `ROW` format, which is what [De
 
 Databases are in `mysql-data`. The passwords and grants take effect when that volume is first initialised.
 
-- **`rebuild` (default): the data does not survive a teardown.** MySQL is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** MySQL is not in the R2 backup list.

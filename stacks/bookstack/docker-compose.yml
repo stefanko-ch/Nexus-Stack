@@ -13,7 +13,7 @@
 # admin@admin.com / password on the first start.
 #
 # Content in bookstack-db (MariaDB) and uploads in bookstack-config, both
-# surviving a restart and the snapshot lifecycle, not a rebuild teardown.
+# surviving a restart, not a teardown.
 # =============================================================================
 
 services:

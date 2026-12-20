@@ -18,8 +18,8 @@
  *     (`#step:<number>:1`) wants; `index` below is ours, contiguous across
  *     jobs, and is what N/M is built from. Never mix them.
  *   - A queued job has `steps: []` until a runner picks it up. In a
- *     reusable-workflow run (spin-up-snapshot.yml) the second job does not
- *     appear at all until the first finishes, so M can grow mid-run.
+ *     workflow with several jobs a later job may not appear at all until
+ *     an earlier one finishes, so M can grow mid-run.
  *
  * FAILURE IS THE FAILURE POINT, NOT THE LAST STEP THAT RAN. `if: always()`
  * steps — Close SSH port, Collect debug logs, every Post-step, Complete

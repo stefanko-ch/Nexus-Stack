@@ -471,17 +471,6 @@ def test_the_purge_step_runs_in_every_case_that_still_wants_a_cleanup() -> None:
     assert "always()" not in condition.group(1)
 
 
-def test_the_snapshot_teardown_needs_no_preservation() -> None:
-    """It destroys one target, so the token was never at risk there. If that
-    ever widens to an untargeted destroy, this fails and the preserve step
-    has to be added — silently losing the token is what #892 was."""
-    text = (WORKFLOWS / "teardown-snapshot.yml").read_text()
-    destroys = re.findall(r"^\s*(?:if ! )?tofu destroy[^\n]*", text, re.M)
-    assert destroys, "teardown-snapshot no longer destroys anything"
-    for line in destroys:
-        assert "-target=" in line, line
-
-
 def test_ci_actually_has_jq() -> None:
     """In CI a skip is indistinguishable from a pass, and the name matching
     above is the contract this file exists to pin."""

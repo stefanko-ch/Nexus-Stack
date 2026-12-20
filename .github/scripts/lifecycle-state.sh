@@ -17,19 +17,14 @@
 # function reports a failed spin-up as deployed and a failed teardown as
 # deployed too. Here any unsuccessful last run is `unknown`, because the
 # caller only proceeds on a state it can be sure of.
-#
-# Both lifecycle pairs (rebuild and snapshot) are recognised, whichever one
-# the stack uses. A snapshot run calls spin-up.yml / teardown.yml as a
-# reusable workflow, which does not create a run of its own, so the
-# snapshot file names are what appear in the list.
 # =============================================================================
 set -euo pipefail
 
 jq -r '
   def family:
     (.path // "" | split("/") | last) as $file
-    | if   ($file | IN("spin-up.yml", "spin-up-snapshot.yml", "initial-setup.yaml")) then "deployed"
-      elif ($file | IN("teardown.yml", "teardown-snapshot.yml")) then "torn-down"
+    | if   ($file | IN("spin-up.yml", "initial-setup.yaml")) then "deployed"
+      elif $file == "teardown.yml" then "torn-down"
       elif $file == "destroy-all.yml" then "destroyed"
       else null end;
 

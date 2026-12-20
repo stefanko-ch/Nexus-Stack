@@ -71,5 +71,4 @@ Next steps worth trying:
 
 Secrets, policies and users are in `openbao-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** A rebuild also generates a new seal key and admin password. OpenBao is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged. The seal key and password stay the same.
+**They do not survive a teardown.** A teardown also generates a new seal key and admin password. OpenBao is not in the R2 backup list.

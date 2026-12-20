@@ -13,7 +13,7 @@
 # Grafana: add a Tempo datasource with the URL http://tempo:3200.
 #
 # Traces in the tempo-data volume for a week (tempo.yaml), which survives a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

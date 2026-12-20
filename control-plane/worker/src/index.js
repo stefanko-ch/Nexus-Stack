@@ -63,7 +63,7 @@ async function getConfigValue(db, key, defaultValue = null) {
 
 // The forge the stack's repository lives on: GitHub, or a Forgejo when
 // FORGE_URL is set. A copy of functions/api/_utils/forge.js, for the
-// same reason as the lifecycle table below — this file is uploaded as a
+// same reason as the lifecycle workflow names below — this file is uploaded as a
 // single script. That file explains the choices; change both together.
 const FORGEJO_DONE_STATUSES = new Set(['success', 'failure', 'cancelled', 'skipped']);
 
@@ -137,71 +137,17 @@ function normalizeForgejoRun(run) {
   };
 }
 
-// Lifecycle workflow selection. The Worker is a standalone bundle
-// deployed by Terraform, so it cannot import the Pages functions'
+// The lifecycle workflows. The Worker is a standalone bundle deployed by
+// Terraform, so it cannot import the Pages functions'
 // _utils/workflow-selection.js — this is duplicated on purpose. Keep the
 // two in step; the alternative is a build step for the Worker.
 //
-// ONE mode, both names derived from it, so the pair cannot drift.
-// Deriving rather than reading the names also means no database value
-// ever reaches the GitHub API URL path.
-const LIFECYCLE_WORKFLOWS = {
-  rebuild: { teardown: 'teardown.yml', spinUp: 'spin-up.yml' },
-  snapshot: { teardown: 'teardown-snapshot.yml', spinUp: 'spin-up-snapshot.yml' },
-};
-const LIFECYCLE_MODES = Object.keys(LIFECYCLE_WORKFLOWS);
-const DEFAULT_LIFECYCLE_MODE = 'rebuild';
-// No alias table: `legacy` was the original name for `rebuild` and is
-// migrated in schema.sql, which runs on every setup-control-plane
-// deploy AFTER this Worker is updated.
-function canonicalMode(value) {
-  return String(value ?? '').trim().toLowerCase();
-}
-
-// Returns {ok:true, mode, teardown, spinUp} or {ok:false, reason}.
-//
-// Deliberately does NOT fall back to a default when the mode cannot be
-// determined. This runs unattended every night, and the rebuild pair is
-// the destructive one: guessing it at a stack that is on snapshots would
-// run an untargeted `tofu destroy`, rotate nearly every generated credential
-// and orphan the snapshot. An unconfigured stack is a different case and
-// resolves successfully to the default.
-async function resolveLifecycle(db) {
-  if (!db) {
-    // Short-circuit rather than letting getConfigValue throw and be
-    // caught — a missing binding is a known state, not an exception, and
-    // it would otherwise log a stack trace on every scheduled run.
-    return { ok: false, reason: 'no D1 binding available' };
-  }
-
-  let row;
-  try {
-    row = await db
-      .prepare('SELECT value FROM config WHERE key = ?')
-      .bind('lifecycle_mode')
-      .first();
-  } catch (error) {
-    console.error('Failed to read config.lifecycle_mode from D1:', error);
-    return { ok: false, reason: 'D1 read failed' };
-  }
-
-  // `!row`, NOT `!row.value` — see the Pages copy of this function.
-  // An empty stored string is invalid, not unconfigured, and must reach
-  // the refusal below rather than defaulting to the destructive pair.
-  if (!row) {
-    return { ok: true, mode: DEFAULT_LIFECYCLE_MODE, ...LIFECYCLE_WORKFLOWS[DEFAULT_LIFECYCLE_MODE] };
-  }
-  const mode = canonicalMode(row.value);
-  if (!LIFECYCLE_MODES.includes(mode)) {
-    // The value itself is never logged: it is an unvalidated database
-    // string, and a secret written to the wrong key would be retained.
-    console.error(
-      `config.lifecycle_mode holds an unrecognised value (expected one of: ${LIFECYCLE_MODES.join(', ')})`
-    );
-    return { ok: false, reason: 'unrecognised lifecycle_mode' };
-  }
-  return { ok: true, mode, ...LIFECYCLE_WORKFLOWS[mode] };
-}
+// Literals rather than anything read from D1, so no database value ever
+// reaches the GitHub API URL path. The removed snapshot pair was selected
+// by the D1 key `lifecycle_mode`; schema.sql deletes it and nothing here
+// reads it.
+const TEARDOWN_WORKFLOW = 'teardown.yml';
+const SPINUP_WORKFLOW = 'spin-up.yml';
 
 async function deleteConfigValue(db, key) {
   await db.prepare('DELETE FROM config WHERE key = ?').bind(key).run();
@@ -598,15 +544,13 @@ async function checkInfraStatus(env) {
   }
 
   try {
-    // Detection lists, not dispatch targets. Both pairs must be
-    // recognised regardless of which one is configured, otherwise the
-    // Control Plane reports 'unknown' infra state the moment a stack
-    // switches — and the Worker fail-closes on unknown state, which
-    // would silently stop scheduled teardowns.
+    // Runs of the removed snapshot pair still sit in a stack's history.
+    // Their paths match nothing here; they are classified by display name
+    // below, like any run whose path is not listed.
     const WORKFLOW_PATHS = {
       initialSetup: ['initial-setup.yaml'],
-      spinUp: LIFECYCLE_MODES.map((m) => LIFECYCLE_WORKFLOWS[m].spinUp),
-      teardown: LIFECYCLE_MODES.map((m) => LIFECYCLE_WORKFLOWS[m].teardown),
+      spinUp: [SPINUP_WORKFLOW],
+      teardown: [TEARDOWN_WORKFLOW],
       destroy: ['destroy-all.yml'],
     };
     const matchesPath = (path, candidates) => candidates.some((c) => path.includes(c));
@@ -840,7 +784,7 @@ async function sendNotification(env, config) {
 }
 
 /**
- * Dispatch the teardown workflow of the stack's lifecycle.
+ * Dispatch the teardown workflow.
  * @returns {Promise<boolean>} true only when the forge accepted the dispatch.
  */
 async function triggerTeardown(env, config) {
@@ -857,19 +801,7 @@ async function triggerTeardown(env, config) {
   }
 
   try {
-    // The scheduled teardown runs unattended every night, which makes
-    // this the single most important place not to guess. Skipping costs
-    // one more day of server time; guessing wrong destroys a snapshot
-    // and rotates every credential. The stack stays up and the next run
-    // retries.
-    const lifecycle = await resolveLifecycle(env.NEXUS_DB);
-    if (!lifecycle.ok) {
-      const message = `Skipping scheduled teardown: cannot determine the lifecycle mode (${lifecycle.reason})`;
-      console.error(message);
-      await logToD1(env.NEXUS_DB, 'error', message);
-      return false;
-    }
-    const url = forgeRepoUrl(env, `/actions/workflows/${lifecycle.teardown}/dispatches`);
+    const url = forgeRepoUrl(env, `/actions/workflows/${TEARDOWN_WORKFLOW}/dispatches`);
 
     const response = await fetchWithTimeout(url, forgeRequestOptions(env, {
       method: 'POST',

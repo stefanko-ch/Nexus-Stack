@@ -18,8 +18,7 @@
 # (Apache-2.0). Telemetry and the version check are off.
 #
 # Data in the grist-data volume (the home database and one SQLite file per
-# document), which survives a restart and the snapshot lifecycle, not a
-# rebuild teardown.
+# document), which survives a restart, not a teardown.
 # =============================================================================
 
 services:

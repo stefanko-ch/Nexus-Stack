@@ -48,7 +48,7 @@ Infisical → timescaledb → TIMESCALEDB_USERNAME   nexus-timescaledb
 
 The username and database are stored beside the password so a reader holding only the password does not try `postgres`, which is exactly the guessable default the `nexus-` convention exists to prevent.
 
-The password is applied **once**, when the container initialises an empty volume. After that PostgreSQL keeps what it has and ignores the environment variable, like every PostgreSQL image. The two lifecycles do not produce a mismatch on their own: in `rebuild` mode the volume is destroyed along with the server and initialised fresh; in `snapshot` mode the volume and the OpenTofu state survive together. If a `random_password` is ever replaced by hand, change the password inside the database too (`ALTER ROLE "nexus-timescaledb" PASSWORD '…'`).
+The password is applied **once**, when the container initialises an empty volume. After that PostgreSQL keeps what it has and ignores the environment variable, like every PostgreSQL image. A teardown does not produce a mismatch on its own: the volume is destroyed along with the server and initialised fresh. If a `random_password` is ever replaced by hand, change the password inside the database too (`ALTER ROLE "nexus-timescaledb" PASSWORD '…'`).
 
 ### Connecting
 
@@ -117,12 +117,11 @@ Resulting settings, measured on `2.30.0-pg18`: `shared_buffers` 640 MB, `effecti
 
 ### Data and teardown
 
-The data lives in a named Docker volume on the server's disk. What survives depends on the lifecycle mode:
+The data lives in a named Docker volume on the server's disk.
 
-- **`rebuild` (default): the data does not survive a teardown.** TimescaleDB is not in the R2 backup list (`standard_targets()` in `src/nexus_deploy/s3_restore.py`), so the volume is destroyed with the server and the next spin-up starts with an empty database. Export anything you want to keep first, for example with `pg_dump`.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** TimescaleDB is not in the R2 backup list (`standard_targets()` in `src/nexus_deploy/s3_restore.py`), so the volume is destroyed with the server and the next spin-up starts with an empty database. Export anything you want to keep first, for example with `pg_dump`.
 
-Under `snapshot`, a future change of the image's PostgreSQL major (the `-pg18` suffix) meets a data directory written by the old one. The deploy's `pg-preflight` phase recognises this image and stops before starting the container, naming both versions and the ways out — see [Snapshot Lifecycle](../admin-guides/snapshot-lifecycle.md). A TimescaleDB *extension* upgrade within the same PostgreSQL major is different: after the new image starts, run `ALTER EXTENSION timescaledb UPDATE;` in each database that uses it, as the first command of a fresh `psql -X` session (upstream's requirement, so no other statement has loaded the old version first).
+A TimescaleDB *extension* upgrade within the same PostgreSQL major, on a data directory that already exists: after the new image starts, run `ALTER EXTENSION timescaledb UPDATE;` in each database that uses it, as the first command of a fresh `psql -X` session (upstream's requirement, so no other statement has loaded the old version first).
 
 ### Quick check
 

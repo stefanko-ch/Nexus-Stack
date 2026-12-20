@@ -91,7 +91,6 @@ def test_the_teardown_workflows_require_a_confirmation() -> None:
     """The premise: without it the test below would pass on anything."""
     required = _required_by_workflow()
     assert required["teardown.yml"] == {"confirm": "TEARDOWN"}
-    assert required["teardown-snapshot.yml"] == {"confirm": "TEARDOWN"}
     assert required["destroy-all.yml"] == {"confirm": "DESTROY"}
     assert required["spin-up.yml"] == {}
 

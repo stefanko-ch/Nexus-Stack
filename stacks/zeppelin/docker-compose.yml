@@ -12,10 +12,9 @@
 # `zeppelin`). shiro.ini is written on every start; without one, Zeppelin
 # lets anyone in as `anonymous`, and the %sh interpreter runs any command.
 #
-# Notebooks in the zeppelin-notebooks volume, which survives a restart and
-# the snapshot lifecycle, not a rebuild teardown. Interpreter settings
-# changed in the UI live in conf/ inside the container and are lost when it
-# is recreated.
+# Notebooks in the zeppelin-notebooks volume, which survives a restart, not
+# a teardown. Interpreter settings changed in the UI live in conf/ inside
+# the container and are lost when it is recreated.
 # =============================================================================
 
 services:

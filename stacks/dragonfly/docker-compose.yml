@@ -16,7 +16,7 @@
 # kind of use; it forbids offering Dragonfly as a competing hosted service.
 #
 # Data in the dragonfly-data volume (snapshots written on shutdown), which
-# survives a restart and the snapshot lifecycle, not a rebuild teardown.
+# survives a restart, not a teardown.
 # =============================================================================
 
 services:

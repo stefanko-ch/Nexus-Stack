@@ -38,7 +38,7 @@ const SPINNING_UP = [run('spin-up.yml', 'Spin Up', { status: 'in_progress', conc
 
 /** A D1 stand-in whose config table can be read, written and deleted from. */
 function fakeD1(initial = {}) {
-  const config = { lifecycle_mode: 'rebuild', ...initial };
+  const config = { ...initial };
   const logs = [];
   return {
     config,
@@ -145,13 +145,19 @@ test('delay check: once the delay has ended the postponed teardown is dispatched
   assert.ok(messages.some((m) => /postponed teardown/.test(m)), messages.join(' | '));
 });
 
-test('delay check: on the snapshot lifecycle the snapshot teardown is dispatched', async () => {
-  const { dispatched } = await fire(DELAY_CHECK_CRON, {
-    config: { lifecycle_mode: 'snapshot', delay_until: hoursFromNow(-0.1), [OWED]: hoursFromNow(-4) },
+// The snapshot lifecycle was removed and schema.sql deletes lifecycle_mode,
+// but a stack whose Control Plane has not been redeployed since may still
+// carry a row saying 'snapshot'. That row must change nothing: the rebuild
+// teardown is the only one there is. An empty or unknown value likewise.
+for (const stale of ['snapshot', 'legacy', '', 'garbage']) {
+  test(`delay check: a leftover lifecycle_mode=${JSON.stringify(stale)} still dispatches teardown.yml`, async () => {
+    const { dispatched } = await fire(DELAY_CHECK_CRON, {
+      config: { lifecycle_mode: stale, delay_until: hoursFromNow(-0.1), [OWED]: hoursFromNow(-4) },
+    });
+    assert.equal(dispatched.length, 1);
+    assert.match(dispatched[0].url, /\/actions\/workflows\/teardown\.yml\/dispatches$/);
   });
-  assert.equal(dispatched.length, 1);
-  assert.match(dispatched[0].url, /\/actions\/workflows\/teardown-snapshot\.yml\/dispatches$/);
-});
+}
 
 test('delay check: a delay that ended before the nightly teardown owes nothing', async () => {
   // Delayed at 15:00 by four hours: over at 19:00, two hours before the

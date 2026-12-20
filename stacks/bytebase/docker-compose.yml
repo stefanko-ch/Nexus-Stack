@@ -13,8 +13,8 @@
 # are workspace members, and only people on the Access whitelist reach the
 # page at all.
 #
-# Data in the bytebase-db-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the bytebase-db-data volume, which survives a restart, not a
+# teardown.
 # =============================================================================
 
 services:

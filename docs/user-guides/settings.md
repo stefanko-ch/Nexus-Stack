@@ -53,40 +53,18 @@ If the **Shutdown Warning Email** arrives while you are still working — by def
 
 **A delay moves tonight's teardown; it does not cancel it.** When the scheduled time comes, the teardown stands down, and once the delay has ended the stack is torn down at the next check. The check runs every 15 minutes by default, so a teardown delayed until 01:47 happens at 02:00. A delay that ends before the scheduled time changes nothing: the teardown runs at its usual time. If the stack was torn down by hand in the meantime, nothing further happens. No second warning email is sent before the postponed teardown.
 
-## Lifecycle
+## What survives a teardown
 
-How your stack is torn down at night and brought back the next day. Both
-options stop the server, which is where nearly all the saving comes from. They
-differ in what survives, how long the spin-up takes, and — slightly — in cost:
-Snapshot keeps disk images, and Hetzner bills those by used space. Measured on
-a real stack that is roughly 10 GB used, two retained snapshots come to a
-little under 30 cents a month. Small against a server, but not zero.
-
-- **Rebuild** — Destroy everything and rebuild from a clean Ubuntu image each
-  time. Container images are pulled fresh, so stacks tracking `:latest` stay
-  current. What survives is only what the R2 backup covers, a fixed list of
-  stacks: see [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
-  Data in a stack that is not on that list — dashboards you built in Grafana,
-  for example — is gone the next morning.
-- **Snapshot** — Take a disk snapshot before destroying the server and restore
-  from it. Everything on the server survives, across all stacks, and the boot
-  is faster because the system does not reinstall itself. In exchange the
-  container images age: they stay at whatever was pulled when the snapshot line
-  started. There is no refresh button yet — switching to Rebuild for one cycle
-  is currently the only way to pull newer images, and that costs you everything
-  the R2 backup does not cover.
-
-The block always names the mode currently in use and what it means, so you can
-read the setting even when you cannot change it.
-
-> **Only the stack administrator can change this.** For everyone else the
-> toggle is greyed out. Switching to Rebuild also asks for confirmation,
-> because it cannot be undone: the next teardown regenerates almost every service
-> password, and existing snapshots can no longer be restored after that.
+The nightly teardown destroys the server, and the next spin-up builds a fresh
+one from a clean Ubuntu image. Container images are pulled fresh each time.
+What comes back is only what the R2 backup covers, a fixed list of stacks: see
+[What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+Data in a stack that is not on that list — dashboards you built in Grafana, for
+example — is gone the next morning.
 
 Committing your work to the workspace repository is worth doing either way. The
-repository lives in Forgejo, which is backed up under both options — it is the
-one place your work is safe regardless of which mode the stack is on.
+repository lives in Forgejo, which is backed up — it is the one place your work
+is safe whichever stacks you use.
 
 ## Email Notifications
 

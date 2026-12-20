@@ -68,5 +68,4 @@ Dremio refuses to start with less than 4 GB (`Dremio requires at least 4 GB memo
 
 Sources, virtual datasets, reflections and users are in `dremio-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Dremio is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Dremio is not in the R2 backup list.

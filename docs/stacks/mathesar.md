@@ -40,5 +40,4 @@ Other PostgreSQL servers in the stack are added with **Connect Database** → **
 
 Mathesar's settings and the databases created on `mathesar-db` are in the `mathesar-db-data` volume.
 
-- **`rebuild` (default): the data does not survive a teardown.** Mathesar is not in the R2 backup list.
-- **`snapshot`: the data survives**, because the whole disk is imaged.
+**The data does not survive a teardown.** Mathesar is not in the R2 backup list.

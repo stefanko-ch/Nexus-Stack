@@ -77,9 +77,7 @@ def _calls_tofu(step: dict[str, Any]) -> bool:
 
 
 def _installs_tofu(step: dict[str, Any]) -> bool:
-    return "install-opentofu.sh" in str(step.get("run", "")) or "nexus-bootstrap" in str(
-        step.get("uses", "")
-    )
+    return "install-opentofu.sh" in str(step.get("run", ""))
 
 
 def test_workflow_files_were_found() -> None:

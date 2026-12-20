@@ -116,9 +116,8 @@ services:
       # key is not already present, and the user only if the email is new.
       #
       # Consequence worth knowing: an EXISTING user's password is never
-      # updated. On the rebuild lifecycle the database is new every time, so
-      # the password in Infisical is always the one that works. See
-      # docs/stacks/langfuse.md for the snapshot-lifecycle caveat.
+      # updated. A teardown destroys the database, so after every spin-up
+      # the password in Infisical is the one that works.
       LANGFUSE_INIT_ORG_ID: nexus
       LANGFUSE_INIT_ORG_NAME: "Nexus Stack"
       LANGFUSE_INIT_PROJECT_ID: nexus-default

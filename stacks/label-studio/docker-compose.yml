@@ -17,7 +17,7 @@
 #
 # Storage: SQLite, uploaded media and the generated Django secret key, all
 # in /label-studio/data. A bind mount under /mnt/nexus-data, so the R2
-# snapshot covers it and a rebuild teardown keeps the projects.
+# snapshot covers it and a teardown keeps the projects.
 # compose_runner chowns it to the image's user (1001:0) before compose up.
 #
 # Image: heartexlabs/label-studio (amd64 + arm64).

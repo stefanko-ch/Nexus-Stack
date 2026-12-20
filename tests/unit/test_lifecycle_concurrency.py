@@ -2,7 +2,7 @@
 
 Every workflow that changes the server queues in one concurrency group,
 `infrastructure`. spin-up.yml is the awkward one: it is dispatched on its
-own, and it is also called by initial-setup.yaml and spin-up-snapshot.yml,
+own, and it is also called by initial-setup.yaml and release-gate.yml,
 which already hold that group. A called workflow joining its caller's group
 deadlocks, so spin-up.yml picks its group from an input that only a call
 carries. These tests pin both halves: a dispatch takes the lock, a call
@@ -26,9 +26,7 @@ LOCK_INPUT = "caller_holds_infrastructure_lock"
 LIFECYCLE = [
     "initial-setup.yaml",
     "spin-up.yml",
-    "spin-up-snapshot.yml",
     "teardown.yml",
-    "teardown-snapshot.yml",
     "destroy-all.yml",
     "update-from-upstream.yml",
     "release-gate.yml",
@@ -114,7 +112,6 @@ def test_the_callers_are_the_ones_the_comment_names() -> None:
     assert sorted({name for name, _ in _callers()}) == [
         "initial-setup.yaml",
         "release-gate.yml",
-        "spin-up-snapshot.yml",
     ]
 
 

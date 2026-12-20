@@ -18,8 +18,7 @@
 # relies on Cloudflare Access alone. Telemetry is off.
 #
 # Data in the evidently-workspace volume (projects and snapshots as files),
-# which survives a restart and the snapshot lifecycle, not a rebuild
-# teardown.
+# which survives a restart, not a teardown.
 # =============================================================================
 
 services:

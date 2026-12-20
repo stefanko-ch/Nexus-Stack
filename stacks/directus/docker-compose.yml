@@ -20,7 +20,7 @@
 # URL, and that cannot be switched off.
 #
 # Data in the directus-db-data and directus-uploads volumes, which survive a
-# restart and the snapshot lifecycle, not a rebuild teardown.
+# restart, not a teardown.
 # =============================================================================
 
 services:

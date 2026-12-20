@@ -635,10 +635,9 @@ if [ ! -r /etc/ssl/certs/ca-certificates.crt ]; then
 fi
 
 # Rebuilt on every run rather than only when missing. The system store
-# is not static: a package update adds roots and withdraws others, and
-# on the snapshot lifecycle this directory outlives many such updates,
-# so a bundle kept because it exists is a trust store frozen at
-# whenever CI was first enabled. Rebuilding costs copying 200 KB. The
+# is not static: a package update adds roots and withdraws others, so a
+# bundle kept because it exists would be a trust store frozen at
+# whenever it was first written. Rebuilding costs copying 200 KB. The
 # rename is atomic, so nothing ever reads a half-written bundle — and a
 # container already running keeps the file it started with until it is
 # next recreated, which a spin-up does.

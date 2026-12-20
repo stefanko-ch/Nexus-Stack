@@ -49,10 +49,7 @@ Measured on a deployed server (`7.0.0-30-generic`), each image started in an iso
 
 This was found by a real spin-up, not by a local run: the stack passed every local test on a different kernel, then went into a restart loop on the server with `MongoDB cannot start: Linux kernel versions 6.19 and newer has a known incompatibility with this version of MongoDB.`
 
-**A data directory from a newer MongoDB is refused, not opened.** On the default image none can exist, because 8.x never started there. There are two ways one could:
-
-- data copied in from elsewhere, or
-- a server built with `server_image` set to an image whose kernel MongoDB 8.0 accepts (`ubuntu-24.04`, say), with MongoDB enabled during the hours `mongo:8.0.30` was the pinned version (2026-09-16), and the volume then kept by the `snapshot` lifecycle — a `rebuild` teardown destroys it (see [What survives a teardown](#what-survives-a-teardown)).
+**A data directory from a newer MongoDB is refused, not opened.** On the default image none can exist, because 8.x never started there, and a teardown destroys the volume (see [What survives a teardown](#what-survives-a-teardown)). One can arrive only as data copied in from elsewhere.
 
 Measured: data written by `mongo:8.2.12` (FCV 8.2), then started with `mongo:7.0.43`, stops with exit 62 and `UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion document`, and leaves the files as they were. The spin-up's smoke check reports the container as exited.
 
@@ -163,14 +160,13 @@ mongosh "mongodb://nexus-mongodb@<server-ip>:27017/?authSource=admin"
 
 The `mongo` image's entrypoint creates `nexus-mongodb` from `MONGO_INITDB_ROOT_USERNAME` / `MONGO_INITDB_ROOT_PASSWORD` only when the data directory is empty. On a later start with existing data it creates nothing — but it still adds `--auth` to `mongod` on **every** start, as long as both variables are set. They must therefore stay in the compose file permanently; removing them would serve the existing data with access control off.
 
-Because the user is created once, the password inside MongoDB and the one in Infisical can drift only if the generated value changes while the volume survives. The two lifecycles do not produce that on their own: in `rebuild` mode the volume is destroyed along with the server, so the user is created fresh with the new password; in `snapshot` mode the volume and the OpenTofu state survive together, so the password does not change. It becomes possible only if `random_password.mongodb_root` is replaced by hand. If you do that, change the password inside MongoDB too (`db.getSiblingDB("admin").changeUserPassword(...)`) — the environment variable will not do it for you.
+Because the user is created once, the password inside MongoDB and the one in Infisical can drift only if the generated value changes while the volume survives. A teardown does not produce that on its own: the volume is destroyed along with the server, so the user is created fresh with the new password. It becomes possible only if `random_password.mongodb_root` is replaced by hand. If you do that, change the password inside MongoDB too (`db.getSiblingDB("admin").changeUserPassword(...)`) — the environment variable will not do it for you.
 
 ### What survives a teardown
 
-- **`rebuild` mode (default): nothing.** MongoDB is not among the targets `src/nexus_deploy/s3_restore.py` backs up to R2, and its data lives in Docker volumes on the server's disk, which the teardown destroys. Every spin-up starts with an empty database.
-- **`snapshot` mode: everything.** The whole root disk is imaged, Docker volumes included, and the credentials are not regenerated.
+**Nothing.** MongoDB is not among the targets `src/nexus_deploy/s3_restore.py` backs up to R2, and its data lives in Docker volumes on the server's disk, which the teardown destroys. Every spin-up starts with an empty database.
 
-If data has to outlive a `rebuild` teardown, export it (`mongodump`, or `mongoexport` to JSON/CSV) to R2 or a Git repository before tearing down.
+If data has to outlive a teardown, export it (`mongodump`, or `mongoexport` to JSON/CSV) to R2 or a Git repository before tearing down.
 
 ### Resources
 

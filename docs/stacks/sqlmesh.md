@@ -57,5 +57,4 @@ The IDE has no login. Anyone who passes Cloudflare Access can edit and apply the
 
 The project, including its DuckDB file, is in the `sqlmesh-project` volume.
 
-- **`rebuild` (default): the project does not survive a teardown.** SQLMesh is not in the R2 backup list. Keep the project in Git (Forgejo).
-- **`snapshot`: the project survives**, because the whole disk is imaged.
+**The project does not survive a teardown.** SQLMesh is not in the R2 backup list. Keep the project in Git (Forgejo).

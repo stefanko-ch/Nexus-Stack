@@ -51,5 +51,4 @@ Surrealist, SurrealDB's UI, is a web app that connects from the browser to the d
 
 Data is in `surrealdb-data`. Telemetry is off.
 
-- **`rebuild` (default): it does not survive a teardown.** SurrealDB is not in the R2 backup list.
-- **`snapshot`: it survives**, because the whole disk is imaged.
+**It does not survive a teardown.** SurrealDB is not in the R2 backup list.

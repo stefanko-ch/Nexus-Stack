@@ -5,7 +5,15 @@
 > document says `gitea`/`gitea-db`, the running system now uses
 > `forgejo`/`forgejo-db`, and the workspace repo is
 > `nexus-<slug>-workspace`. The design itself is unchanged.
-**Status:** implemented (#649, #651, #653), not yet exercised end to end
+**Status:** withdrawn. Implemented (#649, #651, #653), then removed: the pair
+saved a minute or two per spin-up, and its cost — the coupling between the disk
+image and the generated credentials (the epoch guard), a disk size that could
+only grow, and Hetzner's per-account limit of 30 snapshots — outweighed that.
+Data that must survive a teardown goes through RFC 0001's R2 layer. Kept as a
+record of the design; nothing below describes the running system. Leftover
+images are deleted by `destroy-all.yml` (`snapshot-purge`), and
+[Updating](../admin-guides/updating.md#the-snapshot-lifecycle-was-removed)
+covers moving a stack off the pair.
 **Supersedes:** nothing. Complements [RFC 0001](./0001-s3-persistence.md).
 
 ## tl;dr

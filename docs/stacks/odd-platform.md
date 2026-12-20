@@ -66,5 +66,4 @@ The platform used about 600 MB and its PostgreSQL about 80 MB. The container lim
 
 The catalog is in ODD's PostgreSQL (`odd-platform-db-data`).
 
-- **`rebuild` (default): it does not survive a teardown.** ODD is not in the R2 backup list. Collectors can rebuild the metadata from the sources.
-- **`snapshot`: it survives**, because the whole disk is imaged.
+**It does not survive a teardown.** ODD is not in the R2 backup list. Collectors can rebuild the metadata from the sources.

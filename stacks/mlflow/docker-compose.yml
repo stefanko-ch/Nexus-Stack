@@ -136,9 +136,9 @@ services:
       POSTGRES_DB: mlflow
     volumes:
       # Bind mount under /mnt/nexus-data rather than a named volume, matching
-      # lakekeeper-db / forgejo-db / unity-catalog-db. The snapshot lifecycle
-      # images the disk, and s3_restore's PostgresDumpTarget for mlflow-db
-      # needs the database at a predictable place across a rebuild.
+      # lakekeeper-db / forgejo-db / unity-catalog-db. s3_restore's
+      # PostgresDumpTarget for mlflow-db needs the database at a predictable
+      # place across a teardown and spin-up.
       - /mnt/nexus-data/mlflow/db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nexus-mlflow -d mlflow"]

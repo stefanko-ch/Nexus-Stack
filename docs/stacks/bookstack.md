@@ -44,5 +44,4 @@ Tested locally:
 
 Content is in MariaDB (`bookstack-db`). Uploads and the BookStack config are in `bookstack-config`.
 
-- **`rebuild` (default): they do not survive a teardown.** BookStack is not in the R2 backup list. Export books (**Export** → contained web file, PDF or Markdown) to keep them.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** BookStack is not in the R2 backup list. Export books (**Export** → contained web file, PDF or Markdown) to keep them.

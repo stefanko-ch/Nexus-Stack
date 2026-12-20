@@ -69,5 +69,4 @@ None. OTLP and Tempo's query API are reachable only from containers on `app-netw
 
 Traces are in `tempo-data` for seven days.
 
-- **`rebuild` (default): they do not survive a teardown.**
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.**

@@ -1129,8 +1129,9 @@ def test_every_stack_on_ollama_internal_is_registered() -> None:
 
 def test_open_webui_data_dir_migrates_the_old_volume_once() -> None:
     """The ollama stack's Open WebUI moved from the named volume to a bind
-    mount. A snapshot-lifecycle server still has the volume, and switching
-    to an empty directory would hide every chat; the prep copies it once."""
+    mount. A server restored by the removed snapshot lifecycle could still
+    have the volume, and switching to an empty directory would hide every
+    chat; the prep copies it once."""
     import yaml
 
     from nexus_deploy.compose_runner import _MIGRATED_DATA_DIRS

@@ -21,8 +21,7 @@
 # under the Oracle Free Use Terms, which are not an OSI licence.
 #
 # The first start creates the database and takes a few minutes. Data in the
-# oracle-data volume, which survives a restart and the snapshot lifecycle,
-# not a rebuild teardown.
+# oracle-data volume, which survives a restart, not a teardown.
 # =============================================================================
 
 services:

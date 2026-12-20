@@ -60,5 +60,4 @@ The all-in-one image runs Baserow's backend, the web frontend, Celery workers, P
 
 The database, uploads and the generated secret keys are in `baserow-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** Baserow is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Baserow is not in the R2 backup list.

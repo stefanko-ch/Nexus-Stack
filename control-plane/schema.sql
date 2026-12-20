@@ -99,43 +99,28 @@ INSERT OR IGNORE INTO config (key, value) VALUES
     ('server_location', 'hel1'),
     ('notify_on_shutdown', 'true'),
     ('notify_on_spinup', 'true'),
-    ('silent_mode', 'false'),
-    -- Which lifecycle workflow pair to dispatch: 'rebuild' (destroy and
-    -- rebuild from ubuntu-26.04) or 'snapshot' (snapshot the disk,
-    -- destroy only the server, restore from the image).
-    --
-    -- ONE key, not one per workflow. Two independent keys could drift,
-    -- and a half-applied switch is harmful rather than merely untidy:
-    -- snapshot spin-up with rebuild teardown means the nightly untargeted
-    -- `tofu destroy` rotates every generated credential and orphans the
-    -- snapshot it just produced.
-    ('lifecycle_mode', 'rebuild');
+    ('silent_mode', 'false');
 
 -- ---------------------------------------------------------------------------
--- Migration: 'legacy' -> 'rebuild'
+-- Migration: remove lifecycle_mode
 --
--- 'legacy' was the original name for this pair and described it wrongly:
--- it is not deprecated. It is the permanent fallback whenever a snapshot
--- is unusable, the only option across an architecture change, and
--- spin-up.yml is the shared engine the snapshot spin-up itself calls via
--- workflow_call. The name is now 'rebuild', which says what it does.
+-- `lifecycle_mode` chose between two lifecycle workflow pairs: 'rebuild'
+-- (teardown.yml / spin-up.yml) and 'snapshot' (Hetzner disk snapshots,
+-- teardown-snapshot.yml / spin-up-snapshot.yml). The snapshot pair was
+-- removed and nothing reads this key any more: the Pages Functions and the
+-- Worker dispatch teardown.yml and spin-up.yml unconditionally.
 --
--- No alias is kept in code, deliberately: an alias keeps a name alive
--- that nobody should use. This file is applied on every
--- setup-control-plane run, so every stack is migrated the next time its
--- Control Plane is deployed.
+-- Deleted rather than left behind, so no stack carries a setting that
+-- looks like it still does something. A row reading 'snapshot' gets no
+-- special treatment, and needs none: the code no longer looks.
 --
--- ORDERING, and the one rough edge: the Worker is deployed before this
--- runs, so the scheduled teardown never sees a value it cannot read. The
--- Pages Functions are deployed AFTER, so between this statement and that
--- step the API is briefly serving code that does not know 'rebuild' and
--- will answer 503. That window is minutes long, only during a deliberate
--- deploy, and it fails closed rather than dispatching the wrong pair.
+-- Safe in either deploy order. The Worker is deployed before this runs and
+-- does not read the key. The Pages Functions are deployed after it; until
+-- then the previous version is serving, which treats a missing row as
+-- 'rebuild' — the pair it is about to use anyway.
 --
 -- Idempotent: after the first run no row matches.
-UPDATE config
-   SET value = 'rebuild', updated_at = datetime('now')
- WHERE key = 'lifecycle_mode' AND value = 'legacy';
+DELETE FROM config WHERE key = 'lifecycle_mode';
 
 -- ============================================================================
 -- Migration: remove the minio stack

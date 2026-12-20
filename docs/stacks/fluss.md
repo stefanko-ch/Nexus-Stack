@@ -72,7 +72,6 @@ The coordinator has a 512 MB heap in a 1 GB container, the tablet server 768 MB 
 
 Log and KV segments are in `fluss-data`, which both servers mount as Fluss's own Docker example does. ZooKeeper's data is in its two volumes.
 
-- **`rebuild` (default): they do not survive a teardown.** Fluss is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** Fluss is not in the R2 backup list.
 
 There is no remote tier to object storage configured, so all data stays on the server's disk.

@@ -14,8 +14,7 @@
 # once and creates nexus-admin (userpass, Infisical folder `openbao`), then
 # revokes the root token.
 #
-# Data in the openbao-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the openbao-data volume, which survives a restart, not a teardown.
 # =============================================================================
 
 services:

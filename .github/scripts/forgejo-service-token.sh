@@ -17,10 +17,6 @@
 # the state before the destroy and put back on the next spin-up — the same
 # trick `setup-control-plane.yaml` uses for the KV namespace.
 #
-# Only the REBUILD lifecycle needs this. `teardown-snapshot.yml` destroys
-# `-target=hcloud_server.main` and nothing else, so the token was never at
-# risk there.
-#
 # Usage:
 #   forgejo-service-token.sh preserve   # in tofu/stack, before `tofu destroy`
 #   forgejo-service-token.sh adopt      # in tofu/stack, before `tofu apply`

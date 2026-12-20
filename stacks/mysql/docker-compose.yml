@@ -11,8 +11,7 @@
 # Adminer speak MySQL. The root password is generated too and not handed
 # out.
 #
-# Data in the mysql-data volume, which survives a restart and the snapshot
-# lifecycle, not a rebuild teardown.
+# Data in the mysql-data volume, which survives a restart, not a teardown.
 # =============================================================================
 
 services:

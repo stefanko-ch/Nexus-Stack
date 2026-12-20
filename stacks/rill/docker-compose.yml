@@ -12,9 +12,8 @@
 # volume is mounted at the home directory, not at the project, because the
 # image owns /home/rill as its rill user (1001) and a fresh named volume
 # takes over that owner; mounted at a path the image lacks, it would be
-# root's and Rill could not write. Under the rebuild lifecycle the volume
-# does not survive a teardown; under snapshot it does. Keep a project in
-# Git (Forgejo) if it should outlive a rebuild.
+# root's and Rill could not write. The volume does not survive a teardown.
+# Keep a project in Git (Forgejo) if it should outlive one.
 #
 # The image is amd64 only, which the cx/cpx servers are.
 # =============================================================================

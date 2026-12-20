@@ -55,15 +55,12 @@ Nexus-Stack/
 ├── services.yaml               # Service metadata (subdomain, port, description, image)
 ├── .github/
 │   ├── actions/               # Composite actions shared by the workflows
-│   │   ├── nexus-bootstrap/    # OpenTofu + uv + cloudflared + SSH key + R2 creds
 │   │   └── nexus-config-tfvars/ # Generates tofu/stack/config.tfvars
 │   └── workflows/             # GitHub Actions workflows
 │       ├── initial-setup.yaml  # Initial setup (triggers Control Plane + Spin Up)
 │       ├── setup-control-plane.yaml # Setup Control Plane only
 │       ├── spin-up.yml         # Spin-up workflow (re-deploy after teardown)
 │       ├── teardown.yml        # Teardown workflow (stops infrastructure)
-│       ├── spin-up-snapshot.yml # Spin-up restoring from a Hetzner disk snapshot
-│       ├── teardown-snapshot.yml # Teardown that snapshots the disk first
 │       ├── destroy-all.yml     # Destroy workflow (full cleanup)
 │       ├── update-from-upstream.yml # Moves a torn-down instance to a release
 │       ├── release-gate.yml    # Lifecycle test of the proven stacks (spin-up, teardown, spin-up)
@@ -122,7 +119,6 @@ Nexus-Stack/
     │   ├── kestra-forgejo-flow-sync.md # How flows sync between Kestra and Forgejo
     │   ├── debugging.md        # Log inspection, systemd, Docker
     │   ├── ssh-access.md       # SSH via Cloudflare Tunnel
-    │   ├── snapshot-lifecycle.md # Disk-snapshot teardown/spin-up: switching + rollback
     │   ├── troubleshooting.md  # Common operational issues
     │   └── docs-website-sync.md # How these docs sync to nexus-stack.ch
     ├── stacks/                 # Per-service documentation (one .md per service)
@@ -139,27 +135,28 @@ gh workflow run teardown.yml -f confirm=TEARDOWN    # Stop infrastructure
 gh workflow run destroy-all.yml -f confirm=DESTROY  # Full cleanup
 ```
 
-**Two lifecycles.** `spin-up.yml` / `teardown.yml` destroy and rebuild from
-`ubuntu-26.04`. `spin-up-snapshot.yml` / `teardown-snapshot.yml` take a Hetzner
-disk snapshot and restore from it — faster, and the only path that preserves
-data for stacks outside the few the R2 layer covers.
+**One lifecycle.** `teardown.yml` backs up the covered stacks to R2 and
+destroys the server; `spin-up.yml` builds a fresh one from `ubuntu-26.04`
+and restores from R2. What survives is the list in `standard_targets()` in
+`src/nexus_deploy/s3_restore.py`, and nothing else.
 
-Which pair a stack uses is the D1 config value `lifecycle_mode`
-(`rebuild` | `snapshot`), read by the Control Plane and settable from its
-Settings page. In the Actions UI the pairs appear as **Lifecycle: …
-(Rebuild)** and **Lifecycle: … (Snapshot)**. The value was originally
-`legacy`; it was renamed because the pair is a permanent fallback rather than
-something deprecated, and `schema.sql` migrates existing rows on every
-Control Plane deploy. **Never dispatch the two pairs at the same stack
-interchangeably**: the rebuild teardown runs a
-`tofu destroy` that regenerates the service credentials (all but a short list
-`teardown.yml` excludes by name, Kestra's login among them), and the
-epoch guard then correctly refuses any existing snapshot. That is why it is one
-config key rather than one per workflow.
+A second pair, `spin-up-snapshot.yml` / `teardown-snapshot.yml`, imaged the
+disk at Hetzner and was chosen by the D1 config key `lifecycle_mode`. It was
+removed: it saved a minute or two per spin-up and cost a coupling between
+the image and the generated credentials, a disk size that only grew, and
+Hetzner's per-account snapshot limit. What is left of it, on purpose:
 
-See [docs/admin-guides/snapshot-lifecycle.md](docs/admin-guides/snapshot-lifecycle.md)
-for switching and rollback, and `docs/proposals/0002-hetzner-disk-snapshots.md`
-for the design.
+- `snapshot-purge` in `destroy-all.yml` (module `hetzner_snapshot.py`), so
+  an instance can still delete the images it made;
+- `DELETE FROM config WHERE key = 'lifecycle_mode'` in
+  `control-plane/schema.sql`, and a test that a leftover row of any value
+  still dispatches `teardown.yml`;
+- the "upgrade" section in `docs/admin-guides/updating.md`, and
+  `docs/proposals/0002-hetzner-disk-snapshots.md`, marked withdrawn.
+
+Do not bring a disk-image path back without reading why it went: the
+credential coupling is the part that bit. A data path that must survive a
+teardown belongs in `standard_targets()`.
 
 **Debugging Tools (local, requires SSH):**
 ```bash

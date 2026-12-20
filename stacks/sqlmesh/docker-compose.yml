@@ -16,8 +16,8 @@
 # in the conventions test). Built locally (see Dockerfile) for amd64 and
 # arm64.
 #
-# The project volume survives a restart and the snapshot lifecycle, not a
-# rebuild teardown. Keep a project in Git (Forgejo) if it should outlive one.
+# The project volume survives a restart, not a teardown. Keep a project in
+# Git (Forgejo) if it should outlive one.
 # =============================================================================
 
 services:

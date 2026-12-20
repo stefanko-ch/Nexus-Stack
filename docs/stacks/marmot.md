@@ -62,5 +62,4 @@ Marmot used about 90 MB and its PostgreSQL about 60 MB.
 
 The catalog is in Marmot's PostgreSQL (`marmot-db-data`).
 
-- **`rebuild` (default): it does not survive a teardown.** Marmot is not in the R2 backup list. Ingestion can rebuild most of it from the sources.
-- **`snapshot`: it survives**, because the whole disk is imaged.
+**It does not survive a teardown.** Marmot is not in the R2 backup list. Ingestion can rebuild most of it from the sources.

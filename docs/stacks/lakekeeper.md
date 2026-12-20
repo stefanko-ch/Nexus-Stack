@@ -228,13 +228,11 @@ Postgres finds an empty directory and initialises a fresh, empty catalogue.
 The Parquet files in object storage are untouched, but nothing names them any
 more.
 
-Whether this affects you depends on the lifecycle mode:
-
-- **Rebuild** (`lifecycle_mode: rebuild`) — nothing to do. The teardown
-  destroys the server, so the named volume was already gone on every cycle.
-- **Snapshot** (`lifecycle_mode: snapshot`) — the disk image preserved that
-  volume, so it may hold a catalogue you care about. Copy it across **once**,
-  on the server, before the first spin-up that carries this change:
+Usually there is nothing to do: the teardown destroys the server, so the
+named volume is gone after the first cycle. A server that still has it
+(`docker volume ls | grep lakekeeper`) may hold a catalogue you care about.
+Copy it across **once**, on the server, before the first spin-up that
+carries this change:
 
 ```bash
 # With the stack stopped.
@@ -244,10 +242,8 @@ docker run --rm \
   alpine sh -c 'cd /from && cp -a . /to/'
 ```
 
-Check `docker volume ls | grep lakekeeper` first: no such volume means there
-is nothing to migrate. Afterwards, `docker volume rm lakekeeper-db-data`
-reclaims the space — but only once a spin-up has confirmed the catalogue came
-back.
+Afterwards, `docker volume rm lakekeeper-db-data` reclaims the space — but
+only once a spin-up has confirmed the catalogue came back.
 
 **Not covered:** object-storage durability itself. R2 gives you provider-level
 durability; a Garage / SeaweedFS / RustFS warehouse on the same Hetzner box is
@@ -265,7 +261,7 @@ different bucket or backend — see "Creating another warehouse by hand" above.
 Two patterns worth knowing:
 
 - **In-stack warehouse** on Garage / SeaweedFS / RustFS — fast and free, but on
-  the same box, so a rebuild teardown takes it with the server unless the
+  the same box, so a teardown takes it with the server unless the
   operator adds it to the backup allow-list.
 - **A second R2 warehouse** with its own `key-prefix` — for separating a
   teaching dataset from working data inside the same bucket.

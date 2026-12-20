@@ -41,39 +41,36 @@ quietly break. Configuration that only exists because someone once SSH'd in and
 changed it does not survive the next cycle, which means it does not exist. Every
 deployment is the deployment the code describes.
 
-## The two lifecycle modes
+## Teardown and spin-up
 
-![Lifecycle: a running server is torn down and spun up again; rebuild mode restores data from backup, snapshot mode restores the whole disk](./assets/lifecycle.svg)
+![Lifecycle: a running server is torn down and spun up again as a fresh server, with backed-up data restored from R2](./assets/lifecycle.svg)
 
-Which pair of workflows a deployment uses is one setting — `lifecycle_mode` in the
-Control Plane's D1 database, changed from the Settings page.
+| Workflow | What it does |
+|---|---|
+| Teardown (`teardown.yml`) | Back up the covered data to R2, then destroy the server, tunnel and DNS |
+| Spin Up (`spin-up.yml`) | Provision a fresh `ubuntu-26.04` server and restore the covered data from R2 |
 
-| Mode | Teardown does | Spin-up does | Data coverage |
-|---|---|---|---|
-| `rebuild` (default) | Snapshot the covered data to R2, then destroy everything | Provision a fresh `ubuntu-26.04` server and restore from R2 | The covered subset only |
-| `snapshot` | Take a Hetzner disk snapshot, then destroy only the server | Restore the whole root disk from the image | Every stack on the disk |
+Every spin-up starts from the same clean image, so it works the same way across
+releases and across a change of server type or architecture.
 
-`rebuild` is the fallback that always works, including across a server-architecture
-change. `snapshot` is faster and covers every stack's data, at the cost of depending
-on an image that must still be valid.
-
-**Never dispatch one mode's workflow against a deployment configured for the
-other.** A rebuild teardown rotates all service credentials, after which the
-snapshot guard correctly refuses the image that was just taken. The full switching
-and rollback procedure is in
-[Snapshot Lifecycle](../admin-guides/snapshot-lifecycle.md).
+Nexus-Stack once had a second pair that imaged the whole disk at Hetzner and
+restored it. It was removed: it saved a minute or two per spin-up, and cost a
+coupling between the disk image and the generated credentials, a disk size that
+could only grow, and Hetzner's per-account snapshot limit.
+[Updating](../admin-guides/updating.md#the-snapshot-lifecycle-was-removed)
+says what to do with a stack that still ran on it.
 
 ## What survives a teardown
 
 This is the question worth being precise about, because the answer is not "your
-data" — it is "some of your data, depending on the mode".
+data" — it is "some of your data".
 
-**Always, in both modes:**
+**Always:**
 
 - Infrastructure state (the OpenTofu state in R2) — how the deployment knows what
   it has.
 - Control Plane configuration in D1: which services are enabled, firewall rules,
-  the lifecycle mode, the teardown schedule.
+  the teardown schedule.
 - The Control Plane itself. It lives in a separate OpenTofu root precisely so a
   teardown cannot take away the UI that brings the deployment back.
 - The Cloudflare Access service token for Forgejo, when
@@ -83,7 +80,7 @@ data" — it is "some of your data, depending on the mode".
   the state and the spin-up imports it back (#892). See
   [Forgejo](../stacks/forgejo.md).
 
-**In `rebuild` mode, service data only for the stacks the R2 layer covers.** That is
+**Service data only for the stacks the R2 layer covers.** That is
 a hard-coded list in `src/nexus_deploy/s3_restore.py` (`standard_targets()`) —
 currently Forgejo, Gitea, Dify, Metabase, HedgeDoc, Planka, DuckDB, Kestra, Langflow,
 Label Studio, Memgraph, Open WebUI, Flowise, Open Notebook, NiFi, Hop, StarRocks and the notebook stacks (Jupyter, Marimo, code-server), plus dumps of the
@@ -100,10 +97,8 @@ corrupted, not recoverable: the disk it lived on no longer exists.
 
 - *The backup has to be switched on.* It is by default. With the
   `NEXUS_S3_PERSISTENCE` secret set to anything but `true`, neither teardown
-  writes a backup and no spin-up restores one. On the rebuild lifecycle no
-  service data then survives a teardown at all. On the snapshot lifecycle the disk snapshot
-  is the only copy, and a teardown that destroys the server after a failed
-  snapshot leaves no recent copy of anything. An older backup stays in the
+  writes a backup and no spin-up restores one, so no service data survives a
+  teardown at all. An older backup stays in the
   bucket; the first spin-up of a newly built server with the switch back on
   restores it, as old as the last teardown that wrote it. A server that has
   already spun up with the switch off is not restored over later.
@@ -118,7 +113,7 @@ restored yet.** A spin-up writes `/mnt/nexus-data/.nexus-restored` after both
 restore phases have finished. A later spin-up that finds the file skips the
 filesystem restore and keeps those directories, because their data is newer than
 the last teardown's snapshot. Before this guard (#926), re-running a spin-up on a
-live server rolled every covered stack back to the last teardown. A rebuild teardown
+live server rolled every covered stack back to the last teardown. A teardown
 destroys the disk and the file with it, so the spin-up after it always restores. If
 persistence is on but an R2 credential is missing, the spin-up stops before any
 stack starts, so nobody works in an empty stack that a later restore would overwrite.
@@ -143,21 +138,17 @@ Two cases the tracking does not cover:
 - **A server marked before #931** has the host marker but no per-database files, so
   nothing says which of its databases hold newer data. The first spin-up with #931
   marks all of them restored and restores none, which keeps the old behaviour. On
-  such a server, enable a stack only after a rebuild teardown, so that the spin-up
+  such a server, enable a stack only after a teardown, so that the spin-up
   starting it restores its database. Enabled on the running server, it starts empty,
   and the next teardown puts that empty database into the snapshot `latest` points
-  to. The next rebuild teardown starts the tracking from scratch.
+  to. The next teardown starts the tracking from scratch.
 
-**In `snapshot` mode, everything on the root disk survives**, because the whole disk
-is imaged. That is the main reason to switch.
-
-**In `rebuild` mode, service credentials are regenerated, not preserved.** OpenTofu
-creates fresh passwords on the spin-up after a rebuild teardown and pushes them to
+**Service credentials are regenerated, not preserved.** OpenTofu
+creates fresh passwords on the spin-up after a teardown and pushes them to
 Infisical. A password you wrote down last week is not the password today; the Control
-Plane and Infisical always have the current one. In `snapshot` mode they stay as they
-are, because that teardown destroys only the server.
+Plane and Infisical always have the current one.
 
-A few credentials are exceptions in `rebuild` mode. Kestra's login password stays in place,
+A few credentials are exceptions. Kestra's login password stays in place,
 because it is the credential people type into a browser, and a browser that remembers
 the old one keeps sending it and gets locked out after every teardown. The Forgejo
 Access service token survives too, as described above (#892).
@@ -167,7 +158,7 @@ of Langflow, Label Studio, Memgraph, Open WebUI and Flowise, which those apps cr
 once; StarRocks' root password and Open Notebook's database password, which the restored
 databases hold; and the keys that encrypt stored secrets — Langflow's, Open WebUI's,
 Open Notebook's and NiFi's. A regenerated value would never reach the restored data,
-so a rebuild teardown leaves these in place.
+so a teardown leaves these in place.
 
 ## Scheduled teardown
 
@@ -181,13 +172,13 @@ timer.
 
 ## One lifecycle run at a time
 
-Every workflow that changes the server — Initial Setup, both spin-ups, both
-teardowns, Destroy All and the upstream update — shares one GitHub Actions
+Every workflow that changes the server — Initial Setup, the spin-up, the
+teardown, Destroy All and the upstream update — shares one GitHub Actions
 concurrency group, `infrastructure`. A run dispatched while another is in progress
 waits for it instead of working on the same server at the same time.
 
-The one exception is the rebuild spin-up when Initial Setup or the snapshot
-spin-up calls it as part of their own run: it then takes a group of its own and
+The one exception is the spin-up when Initial Setup or the release gate
+calls it as part of their own run: it then takes a group of its own and
 relies on its caller, which already holds `infrastructure`. Joining the caller's
 group would deadlock.
 
@@ -212,8 +203,8 @@ runs these workflows accepts it has not been checked.
 | R2 buckets (data snapshots, OpenTofu state) | Kept | Kept, unless you opt in to wiping them |
 | Coming back | Spin Up | Initial Setup, from scratch |
 
-Destroy All requires typing `DESTROY` to confirm, and wiping the R2 buckets and
-Hetzner disk snapshots is a second, separate opt-in — so an accidental full
+Destroy All requires typing `DESTROY` to confirm, and wiping the R2 buckets is a
+second, separate opt-in — so an accidental full
 destruction still leaves the data behind.
 
 ## Practical consequences
@@ -227,6 +218,5 @@ destruction still leaves the data behind.
 
 ## Related reading
 
-- [Snapshot Lifecycle](../admin-guides/snapshot-lifecycle.md) — switching modes, and rolling back
 - [Architecture](./architecture.md) — what runs during a spin-up
 - [Stacks and services](./stacks.md) — which stacks hold data in the first place

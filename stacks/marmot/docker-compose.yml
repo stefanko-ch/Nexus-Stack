@@ -14,8 +14,7 @@
 # and sets the generated password from Infisical (folder `marmot`) before
 # the site is used. Anonymous browsing is off. Telemetry is off.
 #
-# Data in the marmot-db-data volume, which survives a restart and the
-# snapshot lifecycle, not a rebuild teardown.
+# Data in the marmot-db-data volume, which survives a restart, not a teardown.
 # =============================================================================
 
 services:

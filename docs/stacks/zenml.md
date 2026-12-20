@@ -85,5 +85,4 @@ Upstream's image also installs the extras for cloud secret stores and orchestrat
 
 Runs, artifact metadata, users and the encrypted secrets are in SQLite in `zenml-data`.
 
-- **`rebuild` (default): they do not survive a teardown.** ZenML is not in the R2 backup list.
-- **`snapshot`: they survive**, because the whole disk is imaged.
+**They do not survive a teardown.** ZenML is not in the R2 backup list.
