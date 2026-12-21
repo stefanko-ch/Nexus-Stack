@@ -291,7 +291,13 @@ def test_render_metabase_hook_uses_admin_email() -> None:
         ),
         # v0.60 still answers with a token once the admin exists.
         ('{"has-user-setup": true, "setup-token": "t"}', "unused", "already-configured", ""),
-        ('{"has-user-setup": false, "setup-token": "t"}', "\n000", "failed", "HTTP 000"),
+        ('{"has-user-setup": false, "setup-token": "t"}', "\n000", "failed", "got no HTTP answer"),
+        (
+            '{"has-user-setup": false, "setup-token": "t"}',
+            '{"errors": {}}\n400',
+            "failed",
+            "setup returned HTTP 400 without a session id\n",
+        ),
         ('{"has-user-setup": false, "setup-token": null}', "unused", "failed", "no setup token"),
         ("", "unused", "failed", "no setup token"),
     ],
@@ -302,13 +308,14 @@ def test_metabase_hook_reports_what_metabase_answers(
     """Runs the rendered hook against a curl that answers like Metabase."""
     (tmp_path / "properties").write_text(properties)
     (tmp_path / "setup").write_text(setup)
+    here = shlex.quote(str(tmp_path))
     curl = tmp_path / "curl"
     curl.write_text(
         "#!/bin/bash\n"
         f'case "$*" in\n'
         f"  */api/health*) echo 200 ;;\n"
-        f"  */api/session/properties*) cat {tmp_path}/properties ;;\n"
-        f"  */api/setup*) cat > {tmp_path}/posted; cat {tmp_path}/setup ;;\n"
+        f"  */api/session/properties*) cat {here}/properties ;;\n"
+        f"  */api/setup*) cat > {here}/posted; cat {here}/setup ;;\n"
         "esac\n"
     )
     curl.chmod(0o755)
@@ -319,7 +326,7 @@ def test_metabase_hook_reports_what_metabase_answers(
         text=True,
         check=True,
         timeout=30,
-        env={"PATH": f"{tmp_path}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"},
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
     )
     assert f"RESULT hook=metabase status={status}\n" in out.stdout
     assert stderr in out.stderr

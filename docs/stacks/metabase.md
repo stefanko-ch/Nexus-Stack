@@ -48,6 +48,8 @@ The admin account is created on the first start and restored with the database a
 # 1. Note METABASE_PASSWORD from Infisical: the old release's teardown
 #    replaces it there, but the copied database keeps it.
 # 2. Stop Metabase, so that nothing writes to the database, and copy it.
+#    /metabase.db is a directory here; the start script takes it over as it
+#    is, file ownership included.
 ssh nexus "docker stop metabase && docker cp metabase:/metabase.db /mnt/nexus-data/metabase/"
 # 3. Tear down, move the stack to the newer release, spin up.
 ```

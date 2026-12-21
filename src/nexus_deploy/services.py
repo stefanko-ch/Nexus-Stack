@@ -421,7 +421,11 @@ metabase_hook() {{
     if echo "$RESP" | grep -q '"id"'; then
         echo "RESULT hook=metabase status=configured"
     else
-        echo "  ⚠ metabase setup returned HTTP $(printf '%s' "$RESP" | tail -n 1) (000: no answer within 30s)" >&2
+        CODE=$(printf '%s' "$RESP" | tail -n 1)
+        case "$CODE" in
+            000|"") echo "  ⚠ metabase setup got no HTTP answer" >&2 ;;
+            *) echo "  ⚠ metabase setup returned HTTP $CODE without a session id" >&2 ;;
+        esac
         echo "RESULT hook=metabase status=failed"
     fi
 }}
