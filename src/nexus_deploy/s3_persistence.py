@@ -106,9 +106,8 @@ from typing import Literal
 # ---------------------------------------------------------------------------
 
 # How many snapshots a teardown leaves in the bucket, counting the one it
-# just wrote. The snapshot `latest.txt` named before that is kept on top, so
-# failed attempts, which leave directories of their own, cannot push the last
-# verified snapshot out.
+# just wrote and any directory a failed attempt left. The snapshot `latest.txt` named before that is kept on top, so
+# failed attempts cannot push the last verified snapshot out.
 SNAPSHOTS_TO_KEEP = 3
 
 # The server bills while old snapshots are deleted, so the deletion gets a

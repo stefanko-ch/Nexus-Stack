@@ -9,6 +9,7 @@ data, so most cases are about what must still be there afterwards.
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -96,7 +97,7 @@ class Bucket:
         head = (
             "set -euo pipefail\n"
             f"TIMESTAMP={NEW}\nBUCKET=r2:nexus-test\nSNAPSHOT_PREFIX=snapshots/{NEW}\n"
-            f"WORKDIR={self.root / 'work'}\n"
+            f"WORKDIR={shlex.quote(str(self.root / 'work'))}\n"
         )
         return subprocess.run(
             ["bash", "-c", head + tail],
