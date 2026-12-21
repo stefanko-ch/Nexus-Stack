@@ -2,13 +2,11 @@
 # =============================================================================
 # Nexus-Stack - Cloudflare R2 persistence bucket bootstrap (RFC 0001)
 # =============================================================================
-# Creates the per-stack R2 persistence bucket, enables versioning, sets a
-# 30-day NoncurrentVersionExpiration lifecycle policy (the safety net that
-# covers the eventual 7-daily + 4-weekly retention window per RFC 0001
-# decision #5 — precise N-of-each retention is enforced by a v1.1 cleanup
-# script). Reuses the same R2 token already minted by `init-r2-state.sh` for
-# the Tofu state bucket, so this script doesn't need its own credential
-# bootstrap.
+# Creates the per-stack R2 persistence bucket. It sets no retention: each
+# teardown deletes old snapshots itself (src/nexus_deploy/s3_persistence.py),
+# and R2 does not implement bucket versioning. Reuses the same R2 token
+# already minted by `init-r2-state.sh` for the Tofu state bucket, so this
+# script doesn't need its own credential bootstrap.
 #
 # Called once per stack, either:
 #   - by the operator from their workstation during initial setup
@@ -17,7 +15,7 @@
 #
 # Idempotent: running it twice with the same arguments produces no changes
 # after the first run. The bucket-exists check lets a re-trigger after a
-# partial failure (e.g. lifecycle policy didn't stick) succeed cleanly.
+# partial failure succeed cleanly.
 #
 # Required environment variables:
 #   CLOUDFLARE_ACCOUNT_ID    - Cloudflare account ID
@@ -134,52 +132,6 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# Enable versioning (required for the lifecycle retention policy below)
-# -----------------------------------------------------------------------------
-
-log "Enabling versioning on '$BUCKET'"
-r2_s3 put-bucket-versioning \
-  --bucket "$BUCKET" \
-  --versioning-configuration "Status=Enabled" \
-  >/dev/null
-ok "Versioning enabled"
-
-# -----------------------------------------------------------------------------
-# Lifecycle policy: 30-day NoncurrentVersionExpiration
-# -----------------------------------------------------------------------------
-#
-# Per RFC 0001 decision #5: snapshots are written under
-# `snapshots/<timestamp>/`. We retain non-current versions of any object
-# in that prefix for 30 days, which covers the 7-daily + 4-weekly
-# window with a generous buffer. Precise N-of-each retention is a v1.1
-# follow-up via a separate cleanup script.
-
-log "Setting 30-day lifecycle policy for noncurrent versions"
-LIFECYCLE_POLICY=$(cat <<'EOF'
-{
-  "Rules": [
-    {
-      "ID": "nexus-snapshot-retention-v1",
-      "Status": "Enabled",
-      "Filter": { "Prefix": "snapshots/" },
-      "NoncurrentVersionExpiration": {
-        "NoncurrentDays": 30
-      }
-    }
-  ]
-}
-EOF
-)
-TMP_LIFECYCLE=$(mktemp)
-trap 'rm -f "$TMP_LIFECYCLE"' EXIT
-echo "$LIFECYCLE_POLICY" > "$TMP_LIFECYCLE"
-r2_s3 put-bucket-lifecycle-configuration \
-  --bucket "$BUCKET" \
-  --lifecycle-configuration "file://$TMP_LIFECYCLE" \
-  >/dev/null
-ok "Lifecycle policy applied"
-
-# -----------------------------------------------------------------------------
 # Push bucket coordinates to Infisical (optional)
 # -----------------------------------------------------------------------------
 #
@@ -205,7 +157,7 @@ if [ -n "${INFISICAL_PROJECT_ID:-}" ] && [ -n "${INFISICAL_TOKEN:-}" ]; then
     # trap.
     SECRETS_FILE=$(mktemp)
     chmod 600 "$SECRETS_FILE"
-    trap 'rm -f "$TMP_LIFECYCLE" "$SECRETS_FILE"' EXIT
+    trap 'rm -f "$SECRETS_FILE"' EXIT
     cat > "$SECRETS_FILE" <<EOF
 PERSISTENCE_S3_ENDPOINT=$ENDPOINT
 PERSISTENCE_S3_REGION=auto

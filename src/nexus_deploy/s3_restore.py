@@ -1093,12 +1093,12 @@ _STANDARD_STOP_COMPOSE_FILES = (
 
 def _build_snapshot_timestamp() -> str:
     """ISO-8601 timestamp in the strict shape the s3_persistence
-    snapshot script accepts (``[0-9A-Za-z_-]+``, no colons).
+    snapshot script accepts (no punctuation, UTC).
 
     Format: ``YYYYMMDDTHHMMSSZ`` (basic ISO-8601 without
     punctuation). Stable lexicographic ordering of timestamped
-    snapshots is what makes the "latest by sort order" cleanup
-    cron in v1.1 work — it relies on this exact shape.
+    snapshots is what the deletion of old snapshots relies on
+    (``s3_persistence._prune_lines``); it ignores any other shape.
 
     Factored out so tests can monkey-patch a deterministic value
     instead of asserting on ``datetime.utcnow``.

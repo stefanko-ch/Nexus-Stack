@@ -127,9 +127,8 @@ jurisdiction):
     │           ├── weaviate/             ← rsync mirror
     │           └── plugins/              ← rsync mirror
 
-Retention is enforced by R2's built-in object versioning + lifecycle
-policy (30-day NoncurrentVersionExpiration on the ``snapshots/`` prefix
-in v1.0). No dedicated ``_versioning/`` subdirectory; the prior diagram
+Retention is enforced by the teardown itself, which keeps the newest
+three snapshots (see decision 5). No dedicated ``_versioning/`` subdirectory; the prior diagram
 inherited that note from the earlier Hetzner-Object-Storage revision and
 was inaccurate.
 
@@ -446,7 +445,7 @@ Once all 26 stacks are on the new code path and a few weeks have passed without 
 
 5. **R2 Terraform provider support.** RESOLVED — the `cloudflare/cloudflare` provider has a first-class `cloudflare_r2_bucket` resource and is already configured in this repo for DNS / Tunnel / Access / Pages. The persistence bucket is just one more cloudflare resource per stack — no new provider, no new credentials. The shell scripts shipped in PR-1 of the implementation become migration tooling for the existing-stack evacuation phase, not the steady-state path.
 
-6. **Snapshot retention.** v1.0 ships with **30-day NoncurrentVersionExpiration** as the safety net (rough ceiling on storage cost, no precise N-of-each control). At typical tutorial-stack sizes (~5 GB current copy, plus same again in noncurrent versions for the most recent ~30 days of teardown→spinup churn) this lands around ~5-10 GB/stack peak — see Cost analysis table for the per-stack monthly impact. The "last 7 daily + last 4 weekly" pattern is a v1.1 follow-up that needs either (a) Cloudflare R2 lifecycle support for tag-based rules — R2's S3 API exposes `PutBucketLifecycleConfiguration` but the rule shapes it accepts are a subset of AWS S3 (`Expiration`, `NoncurrentVersionExpiration`, prefix-filtered; *not* tag-filtered as of writing) — or (b) a separate cleanup cron that walks `snapshots/<timestamp>/` directories and deletes by ISO-8601 timestamp sort order. (b) is the more likely v1.1 implementation path.
+6. **Snapshot retention.** RESOLVED differently, see decision 5; the original text follows. v1.0 ships with **30-day NoncurrentVersionExpiration** as the safety net (rough ceiling on storage cost, no precise N-of-each control). At typical tutorial-stack sizes (~5 GB current copy, plus same again in noncurrent versions for the most recent ~30 days of teardown→spinup churn) this lands around ~5-10 GB/stack peak — see Cost analysis table for the per-stack monthly impact. The "last 7 daily + last 4 weekly" pattern is a v1.1 follow-up that needs either (a) Cloudflare R2 lifecycle support for tag-based rules — R2's S3 API exposes `PutBucketLifecycleConfiguration` but the rule shapes it accepts are a subset of AWS S3 (`Expiration`, `NoncurrentVersionExpiration`, prefix-filtered; *not* tag-filtered as of writing) — or (b) a separate cleanup cron that walks `snapshots/<timestamp>/` directories and deletes by ISO-8601 timestamp sort order. (b) is the more likely v1.1 implementation path.
 
 7. **What happens to `destroy-all`?** ✅ **RESOLVED** — see Decision #6 above. The single canonical answer: **bucket preserved by default, opt-in delete via `CONFIRM_DELETE_DATA=DESTROY`**. (For historical traceability only — not the active recommendation — the original draft of this Q proposed the opposite default; that was abandoned in favour of the explicit-opt-in shape that mirrors the existing `destroy-all.yml -f confirm=DESTROY` pattern. The early-draft text has been removed to avoid confusion.)
 
@@ -493,7 +492,7 @@ Class-A ops counted: ``rclone sync`` writes (one PutObject per file) + ``rclone 
 
 Class-B ops counted: ``rclone sync`` reads on spinup-restore — same magnitude as Class-A on teardown. ~780K Class-B ops/month — comfortably inside the free 10M.
 
-Storage volume estimation under v1.0 retention (30-day expiration of noncurrent versions): each snapshot is roughly the size of the live data (~5 GB peak per typical stack). 30-day retention with ~10 teardowns/month per stack → ~55 GB peak per stack worst case (1 current + 10 noncurrent versions); typical usage churns far less so realistic average is closer to 5-10 GB/stack.
+Storage volume estimation under the retention first planned (30-day expiration of noncurrent versions, which never took effect, see decision 5): each snapshot is roughly the size of the live data (~5 GB peak per typical stack). 30-day retention with ~10 teardowns/month per stack → ~55 GB peak per stack worst case (1 current + 10 noncurrent versions); typical usage churns far less so realistic average is closer to 5-10 GB/stack.
 
 | Item | Today | Post-v1.0 (worst case) | Post-v1.0 (typical) |
 |---|---|---|---|
@@ -517,7 +516,7 @@ Wider considerations vs the previous Hetzner-Object-Storage proposal:
 2. **Bucket scoping:** ✅ **Bucket-per-stack** — operational isolation, easy `destroy-all` cleanup, per-stack IAM scope.
 3. **Bucket provisioning:** ✅ **Tofu via the existing `cloudflare/cloudflare` provider** (`cloudflare_r2_bucket` resource). The cloudflare provider is already in `providers.tf` for the project's DNS / Tunnel / Access / Pages resources, so a new `cloudflare_r2_bucket "persistence"` per stack stays in the established pattern. No additional providers, no additional credentials. The shell scripts shipped in PR-1 of the implementation series (`scripts/init-s3-bucket.sh`, `scripts/cleanup-s3-bucket.sh`) — originally framed for Hetzner-Object-Storage — are rewritten in PR-1 round-4 to use the Cloudflare API + `wrangler r2 bucket` pattern (same shape as the existing `scripts/init-r2-state.sh`). They remain as migration tooling for the existing 26 stacks during the evacuation phase, and as a manual-fallback path for operators not using Education's setup automation.
 4. **Native S3 backends (Gitea LFS, Dify storage):** ✅ **Defer to v1.1** — v1.0 ships with rsync only. Removes one source of risk per release.
-5. **Snapshot retention:** ✅ **30-day expiration of noncurrent versions** as the safety net for v1.0, configured via R2's built-in object-versioning + lifecycle policy. The precise "7 daily + 4 weekly" pattern still needs a separate cleanup script — v1.1 work.
+5. **Snapshot retention:** ✅ **Keep the newest three snapshots**, deleted by the teardown after the new snapshot is verified (`SNAPSHOTS_TO_KEEP` in `src/nexus_deploy/s3_persistence.py`). Decided 2026-12-21. It replaces the 30-day expiration of noncurrent versions, which could not work: R2 does not implement bucket versioning, no workflow ever set the rule, and each snapshot has its own prefix, so no object is ever overwritten.
 6. **`destroy-all` behaviour:** ✅ **Opt-in delete** — bucket preserved by default, `--delete-data` flag (or workflow input) required to remove it. Same shape as the existing `confirm=DESTROY` confirmation.
 
 ## Estimated effort
