@@ -280,6 +280,60 @@ def test_render_metabase_hook_uses_admin_email() -> None:
     assert "/api/setup" in script
 
 
+@pytest.mark.parametrize(
+    ("properties", "setup", "status", "stderr"),
+    [
+        (
+            '{"has-user-setup": false, "setup-token": "t"}',
+            '{"id": "SESSION"}\n200',
+            "configured",
+            "",
+        ),
+        # v0.60 still answers with a token once the admin exists.
+        ('{"has-user-setup": true, "setup-token": "t"}', "unused", "already-configured", ""),
+        ('{"has-user-setup": false, "setup-token": "t"}', "\n000", "failed", "got no HTTP answer"),
+        (
+            '{"has-user-setup": false, "setup-token": "t"}',
+            '{"errors": {}}\n400',
+            "failed",
+            "setup returned HTTP 400 without a session id\n",
+        ),
+        ('{"has-user-setup": false, "setup-token": null}', "unused", "failed", "no setup token"),
+        ("", "unused", "failed", "no setup token"),
+    ],
+)
+def test_metabase_hook_reports_what_metabase_answers(
+    tmp_path: Path, properties: str, setup: str, status: str, stderr: str
+) -> None:
+    """Runs the rendered hook against a curl that answers like Metabase."""
+    (tmp_path / "properties").write_text(properties)
+    (tmp_path / "setup").write_text(setup)
+    here = shlex.quote(str(tmp_path))
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/bin/bash\n"
+        f'case "$*" in\n'
+        f"  */api/health*) echo 200 ;;\n"
+        f"  */api/session/properties*) cat {here}/properties ;;\n"
+        f"  */api/setup*) cat > {here}/posted; cat {here}/setup ;;\n"
+        "esac\n"
+    )
+    curl.chmod(0o755)
+    script = render_metabase_hook(_make_config(), _make_env())
+    out = subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+    )
+    assert f"RESULT hook=metabase status={status}\n" in out.stdout
+    assert stderr in out.stderr
+    assert "SESSION" not in out.stdout + out.stderr
+    assert (tmp_path / "posted").exists() == (setup != "unused")
+
+
 def test_render_lakefs_hook_picks_hetzner_when_both_bucket_and_server_set() -> None:
     """Storage namespace selection requires BOTH
     `hetzner_s3_bucket_lakefs` AND `hetzner_s3_server` to be set
@@ -1247,7 +1301,7 @@ def test_round_5_idempotent_skip_via_substring_match() -> None:
     assert "showSetupOnFirstLoad" in n8n  # n8n's settings probe
 
     metabase = render_metabase_hook(_make_config(), _make_env())
-    assert "setup-token" in metabase  # Metabase: token absent → already configured
+    assert '"has-user-setup" == true' in metabase
 
     lakefs = render_lakefs_hook(_make_config(), _make_env())
     assert '"setup_complete":true' in lakefs
