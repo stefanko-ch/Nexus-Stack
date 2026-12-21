@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.93.1](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.0...v0.93.1) (2026-12-21)
+
+
+### 🐛 Bug Fixes
+
+* **deploy:** Delete old R2 snapshots, keep the newest three ([#1060](https://github.com/stefanko-ch/Nexus-Stack/issues/1060)) ([e632ea3](https://github.com/stefanko-ch/Nexus-Stack/commit/e632ea39dff2a8b6791196734ec2ef3d0eb1a96b))
+
 ## [0.93.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.92.1...v0.93.0) (2026-12-20)
 
 
