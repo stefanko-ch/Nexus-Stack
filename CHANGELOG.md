@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.93.2](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.1...v0.93.2) (2026-12-21)
+
+
+### 🐛 Bug Fixes
+
+* **stacks:** Keep Metabase's database across a teardown ([#1062](https://github.com/stefanko-ch/Nexus-Stack/issues/1062)) ([c3da16c](https://github.com/stefanko-ch/Nexus-Stack/commit/c3da16c7ec30c296dfd0298399b64557d59305c8))
+
 ## [0.93.1](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.0...v0.93.1) (2026-12-21)
 
 
