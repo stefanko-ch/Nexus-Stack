@@ -108,6 +108,14 @@ corrupted, not recoverable: the disk it lived on no longer exists.
   list names for it are still copied. Switch the stack on and deploy before the teardown if that
   database matters.
 
+**The bucket keeps the newest three backups.** Every teardown writes a complete one
+under `snapshots/<timestamp>/`. Once it is verified and `snapshots/latest.txt` names
+it, the teardown deletes the older ones. The backup `latest.txt` named before is always
+kept as well, so failed attempts, which leave directories of their own, cannot push it
+out. Copy a backup out of the bucket if you need it for longer. Older backups go only
+when a teardown runs, so a stack that stays torn down keeps what it has. If the deletion
+fails, the teardown carries on and shows a warning; the next one deletes what is left.
+
 **A spin-up on a server that is already running restores only what it has not
 restored yet.** A spin-up writes `/mnt/nexus-data/.nexus-restored` after both
 restore phases have finished. A later spin-up that finds the file skips the

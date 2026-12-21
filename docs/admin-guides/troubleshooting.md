@@ -633,6 +633,18 @@ on the server (`ssh nexus 'ls /mnt/nexus-data/.nexus-restored'`). Without that
 marker, a spin-up with persistence on restores R2 over the server's newer
 data.
 
+## A teardown warns "Old R2 snapshots not deleted"
+
+**What happened.** The new backup is complete and the teardown went on. Afterwards
+it deletes old backups from the R2 bucket, and that part did not finish. Nothing
+the next spin-up needs is affected.
+
+**What to do.** Usually nothing: the next teardown tries again. If the warning
+returns every time, read the lines after `deleting old snapshots` in the step
+*Snapshot persistent state to R2*. When the script could not tell which backups are
+safe to delete, it says `deleting nothing`. Otherwise it names the backup it stopped
+at, which may be partly deleted by then: do not restore from that one.
+
 ## General Tips
 
 ### SSH Access Issues

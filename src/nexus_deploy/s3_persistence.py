@@ -83,15 +83,13 @@ Design choices for v1.0 (see RFC 0001 in
   persistence purely via rclone sync of the bind-mount directory.
 * **Snapshot-versioning strategy**: timestamped directories under
   ``snapshots/<ISO8601>/`` plus a ``snapshots/latest.txt`` pointer
-  file. Retention (30-day NoncurrentVersionExpiration via R2
-  lifecycle policy) is enforced by ``scripts/init-s3-bucket.sh``
-  in v1.0 — the script enables bucket versioning and applies the
-  lifecycle rule via the S3 API at bucket-bootstrap time. v1.1
-  may migrate this to a Tofu resource once the
-  ``cloudflare/cloudflare`` provider grows a first-class R2
-  lifecycle resource. Either way, it stays out of scope for
-  this module — the module only writes objects, never configures
-  the bucket itself.
+  file.
+* **Retention**: once a new snapshot is verified and ``latest.txt``
+  names it, the snapshot script deletes all but the newest
+  :data:`SNAPSHOTS_TO_KEEP`. The bucket cannot do this itself: every
+  snapshot has its own prefix, so nothing is ever overwritten, and
+  R2 has no object versioning, so a noncurrent-version lifecycle
+  rule has nothing to act on.
 """
 
 from __future__ import annotations
@@ -102,6 +100,20 @@ import shlex
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Literal
+
+# ---------------------------------------------------------------------------
+# Retention
+# ---------------------------------------------------------------------------
+
+# How many snapshots a teardown leaves in the bucket, counting the one it
+# just wrote. The snapshot `latest.txt` named before that is kept on top, so
+# failed attempts, which leave directories of their own, cannot push the last
+# verified snapshot out.
+SNAPSHOTS_TO_KEEP = 3
+
+# The server bills while old snapshots are deleted, so the deletion gets a
+# time budget. What it does not reach, the next teardown deletes.
+PRUNE_BUDGET_S = 600
 
 # ---------------------------------------------------------------------------
 # Identifier shape — protects the rendered bash from injection
@@ -606,6 +618,93 @@ def _render_git_skeleton_repair(local_path: str) -> list[str]:
     ]
 
 
+def _previous_latest_lines() -> list[str]:
+    """Bash that reads which snapshot ``latest.txt`` names before it is moved.
+
+    Sets ``PREVIOUS`` (empty when the bucket has no ``latest.txt``) and
+    ``PREVIOUS_KNOWN``. Never fails the script: a pointer that cannot be
+    read, or holds no timestamp, only means that nothing is deleted
+    afterwards.
+    """
+    return [
+        'PREVIOUS=""',
+        "PREVIOUS_KNOWN=1",
+        'if ! SNAPSHOT_ROOT=$(timeout 120 rclone lsf "$BUCKET/snapshots/"); then',
+        "  PREVIOUS_KNOWN=0",
+        'elif grep -qxF "latest.txt" <<< "$SNAPSHOT_ROOT"; then',
+        '  if ! PREVIOUS=$(timeout 120 rclone cat "$BUCKET/snapshots/latest.txt" | tr -d "\\r\\n") \\',
+        '    || [[ ! "$PREVIOUS" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then',
+        "    PREVIOUS_KNOWN=0",
+        "  fi",
+        "fi",
+        "",
+    ]
+
+
+def _prune_lines() -> list[str]:
+    """Bash that deletes all but the newest :data:`SNAPSHOTS_TO_KEEP` snapshots.
+
+    Runs after ``latest.txt`` names the new snapshot. Always kept: that
+    snapshot, and the one ``latest.txt`` named before. Only directories
+    named like a snapshot timestamp are considered. Nothing is deleted
+    when the previous pointer or the listing cannot be read, or when the
+    listing lacks the snapshot just written, since it is then not a
+    listing to delete from.
+
+    ``rclone delete`` rather than ``purge``: it only lists and deletes
+    objects. How ``purge`` behaves on R2, which has no versioning, has not
+    been checked.
+    """
+    return [
+        "prune_old_snapshots() {",
+        "  local listing stamps stamp left",
+        '  local old="" position=0 deleted=0',
+        f"  local deadline=$((SECONDS + {PRUNE_BUDGET_S}))",
+        '  if [ "$PREVIOUS_KNOWN" -ne 1 ]; then',
+        '    echo "  ✗ could not read which snapshot latest.txt named before; deleting nothing" >&2',
+        "    return 1",
+        "  fi",
+        '  if ! listing=$(timeout 120 rclone lsf --dirs-only "$BUCKET/snapshots/"); then',
+        '    echo "  ✗ could not list the snapshots; deleting nothing" >&2',
+        "    return 1",
+        "  fi",
+        "  stamps=$(grep -E '^[0-9]{8}T[0-9]{6}Z/$' <<< \"$listing\" | tr -d / | LC_ALL=C sort -r) || true",
+        '  if ! grep -qxF -- "$TIMESTAMP" <<< "$stamps"; then',
+        '    echo "  ✗ the listing lacks the snapshot just written; deleting nothing" >&2',
+        "    return 1",
+        "  fi",
+        # Newest first, so that `old` ends up oldest first.
+        "  for stamp in $stamps; do",
+        "    position=$((position + 1))",
+        f'    if [ "$position" -gt {SNAPSHOTS_TO_KEEP} ] \\',
+        '      && [ "$stamp" != "$TIMESTAMP" ] && [ "$stamp" != "$PREVIOUS" ]; then',
+        '      old="$stamp $old"',
+        "    fi",
+        "  done",
+        "  for stamp in $old; do",
+        "    left=$((deadline - SECONDS))",
+        '    if [ "$left" -le 0 ]; then',
+        '      echo "  ✗ out of time before deleting $stamp" >&2',
+        "      return 1",
+        "    fi",
+        '    if ! timeout "$left" rclone delete --checkers 32 "$BUCKET/snapshots/$stamp" </dev/null; then',
+        '      echo "  ✗ could not delete all of $stamp" >&2',
+        "      return 1",
+        "    fi",
+        '    echo "  deleted $stamp"',
+        "    deleted=$((deleted + 1))",
+        "  done",
+        '  echo "✓ old snapshots deleted: $deleted"',
+        "}",
+        "",
+        f'echo "→ snapshot: deleting old snapshots, keeping the newest {SNAPSHOTS_TO_KEEP}"',
+        "if ! prune_old_snapshots; then",
+        '  echo "::warning title=Old R2 snapshots not deleted::The new snapshot is complete and'
+        ' the teardown continues. The log of this step says what stopped the deletion."',
+        "fi",
+    ]
+
+
 def render_snapshot_script(
     *,
     endpoint: S3Endpoint,
@@ -673,6 +772,9 @@ def render_snapshot_script(
        timestamp. Pipeline.py interprets script rc=0 as
        "proceed to tofu destroy"; any non-zero rc means
        "abort teardown, leave server up".
+    8. Delete old snapshots, see :func:`_prune_lines`. A failure
+       here is a warning and leaves rc=0: the new snapshot is
+       already verified, so there is no reason to keep the server.
 
     Side note on shlex.quote: every interpolated value is gated
     upstream by the dataclass constructors' charset checks; we
@@ -1062,12 +1164,17 @@ def render_snapshot_script(
             "  exit 2",
             "fi",
             "",
+        ]
+        + _previous_latest_lines()
+        + [
             'echo "→ snapshot: pointing snapshots/latest at $TIMESTAMP"',
             'echo "$TIMESTAMP" > "$WORKDIR/latest.txt"',
             'rclone copyto "$WORKDIR/latest.txt" "$BUCKET/snapshots/latest.txt"',
             "",
             'echo "✓ snapshot complete: $SNAPSHOT_PREFIX"',
-        ],
+            "",
+        ]
+        + _prune_lines(),
     )
 
     return "\n".join(lines) + "\n"

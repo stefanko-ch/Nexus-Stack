@@ -105,7 +105,7 @@ fi
 # -----------------------------------------------------------------------------
 #
 # `aws s3 rb --force` only deletes current versions; with versioning
-# enabled (which init-s3-bucket.sh turned on) we'd be left with a
+# enabled we'd be left with a
 # bucket that's "empty" but still has thousands of noncurrent
 # versions, and the bucket-delete call would 409. The robust path is
 # to enumerate every (key, version-id) pair and delete in batches.
