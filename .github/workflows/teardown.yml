@@ -360,8 +360,8 @@ jobs:
           # until they cleared their site data.
           #
           # The others are held by data the R2 restore brings back:
-          # Langflow, Label Studio, Memgraph, Open WebUI and Flowise create
-          # their login only on the first start with an empty data
+          # Langflow, Label Studio, Memgraph, Open WebUI, Flowise and Metabase
+          # create their login only on the first start with an empty data
           # directory; Open Notebook keeps its SurrealDB user and credential
           # key, NiFi the key its flow is encrypted with, and StarRocks the
           # root password in its metadata. A regenerated value would land in
@@ -381,6 +381,7 @@ jobs:
             -exclude=random_password.open_webui_admin \
             -exclude=random_password.open_webui_secret_key \
             -exclude=random_password.flowise_admin \
+            -exclude=random_password.metabase_admin \
             -exclude=random_password.open_notebook_encryption_key \
             -exclude=random_password.open_notebook_db \
             -exclude=random_password.nifi_sensitive_props_key \

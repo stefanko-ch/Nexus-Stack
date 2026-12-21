@@ -334,7 +334,8 @@ def standard_targets() -> tuple[tuple[_s3.PostgresDumpTarget, ...], tuple[_s3.Rs
     * Dify container ``dify-db`` — database ``dify``, role
       ``nexus-dify`` (``stacks/dify/docker-compose.yml`` line 180).
     * Metabase — NO PostgresDumpTarget (the OSS image uses an
-      internal H2 database stored in ``/metabase-data``, captured
+      internal H2 database, which ``MB_DB_FILE`` in its compose
+      file puts under ``/metabase-data``, captured
       via the filesystem rsync below; switching to external Postgres
       would mean adding a ``MB_DB_TYPE=postgres`` env + a sidecar
       DB + a PostgresDumpTarget here).

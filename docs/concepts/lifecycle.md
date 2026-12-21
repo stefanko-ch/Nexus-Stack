@@ -163,8 +163,8 @@ the old one keeps sending it and gets locked out after every teardown. The Forge
 Access service token survives too, as described above (#892).
 
 So are the credentials that the restored data already depends on: the logins
-of Langflow, Label Studio, Memgraph, Open WebUI and Flowise, which those apps create only
-once; StarRocks' root password and Open Notebook's database password, which the restored
+of Langflow, Label Studio, Memgraph, Open WebUI, Flowise and Metabase, which those apps create
+only once; StarRocks' root password and Open Notebook's database password, which the restored
 databases hold; and the keys that encrypt stored secrets — Langflow's, Open WebUI's,
 Open Notebook's and NiFi's. A regenerated value would never reach the restored data,
 so a teardown leaves these in place.

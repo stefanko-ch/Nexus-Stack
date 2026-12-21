@@ -379,7 +379,12 @@ n8n_hook
 
 
 def render_metabase_hook(config: NexusConfig, env: BootstrapEnv) -> str:
-    """Metabase first-setup: ``POST /api/setup`` with one-time setup token."""
+    """Metabase first-setup: ``POST /api/setup`` with one-time setup token.
+
+    ``has-user-setup`` tells whether the admin exists, not the token: the
+    pinned release keeps answering with a token after the setup, and
+    refuses it. A restored database is in that state on every spin-up.
+    """
     email = env.admin_email or ""
     password = config.metabase_admin_password or ""
     if not password or not email:
@@ -394,21 +399,29 @@ def render_metabase_hook(config: NexusConfig, env: BootstrapEnv) -> str:
     return f"""
 metabase_hook() {{
     {wait}
-    SETUP_TOKEN=$(curl -s --max-time 10 'http://localhost:3000/api/session/properties' 2>/dev/null \\
-        | jq -r '."setup-token" // empty' 2>/dev/null || echo "")
-    if [ -z "$SETUP_TOKEN" ]; then
+    PROPS=$(curl -s --max-time 10 'http://localhost:3000/api/session/properties' 2>/dev/null || echo "")
+    if printf '%s' "$PROPS" | jq -e '."has-user-setup" == true' >/dev/null 2>&1; then
         echo "RESULT hook=metabase status=already-configured"
+        return 0
+    fi
+    SETUP_TOKEN=$(printf '%s' "$PROPS" | jq -r '."setup-token" // empty' 2>/dev/null || echo "")
+    if [ -z "$SETUP_TOKEN" ]; then
+        echo "  ⚠ metabase has no admin yet and gave no setup token" >&2
+        echo "RESULT hook=metabase status=failed"
         return 0
     fi
     BODY=$(NEXUS_TOKEN="$SETUP_TOKEN" NEXUS_E={email_q} NEXUS_P={password_q} jq -n \\
         '{{token: env.NEXUS_TOKEN, user: {{email: env.NEXUS_E, first_name: "Admin", last_name: "User", password: env.NEXUS_P}}, prefs: {{site_name: "Nexus Stack Analytics", allow_tracking: false}}}}')
+    # The status code follows the body on a line of its own. The body holds a
+    # session id on success, so only the code is ever printed.
     RESP=$(printf '%s' "$BODY" | curl -s -X POST 'http://localhost:3000/api/setup' \\
-        --max-time 30 \\
+        --max-time 30 -w '\\n%{{http_code}}' \\
         -H 'Content-Type: application/json' \\
-        --data-binary @- 2>/dev/null || echo "")
+        --data-binary @- 2>/dev/null || true)
     if echo "$RESP" | grep -q '"id"'; then
         echo "RESULT hook=metabase status=configured"
     else
+        echo "  ⚠ metabase setup returned HTTP $(printf '%s' "$RESP" | tail -n 1) (000: no answer within 30s)" >&2
         echo "RESULT hook=metabase status=failed"
     fi
 }}
