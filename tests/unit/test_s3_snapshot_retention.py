@@ -18,6 +18,7 @@ import pytest
 from nexus_deploy.s3_persistence import (
     SNAPSHOTS_TO_KEEP,
     S3Endpoint,
+    S3PersistenceError,
     render_snapshot_script,
 )
 
@@ -51,7 +52,7 @@ esac
 """
 
 
-def _script() -> str:
+def _script(timestamp: str = NEW) -> str:
     return render_snapshot_script(
         endpoint=S3Endpoint(
             endpoint="https://example.r2.cloudflarestorage.com",
@@ -62,7 +63,7 @@ def _script() -> str:
         ),
         stack_slug="nexus-test",
         template_version="v0.0.0",
-        timestamp=NEW,
+        timestamp=timestamp,
         postgres_targets=(),
         rsync_targets=(),
     )
@@ -165,11 +166,30 @@ def test_failed_attempts_do_not_push_out_the_last_verified_snapshot(bucket: Buck
     assert bucket.names() == [OLD[1], *OLD[-2:], NEW]
 
 
-def test_without_a_previous_pointer_the_newest_stay(bucket: Bucket) -> None:
+def test_deletes_nothing_when_there_was_no_pointer(bucket: Bucket) -> None:
+    """The newest directories may all be failed attempts, and nothing says
+    which of the others was verified."""
     bucket.add(*OLD)
     result = bucket.finish_snapshot()
     assert result.returncode == 0, result.stderr
+    assert bucket.names() == [*OLD, NEW]
+    assert "deleting nothing" in result.stderr
+    assert "::warning" in result.stdout
+    bucket.assert_new_is_latest()
+
+
+def test_the_next_teardown_deletes_what_a_missing_pointer_kept(bucket: Bucket) -> None:
+    bucket.add(*OLD)
+    bucket.finish_snapshot()
+    result = bucket.finish_snapshot()
+    assert result.returncode == 0, result.stderr
     assert bucket.names() == [*OLD[-2:], NEW]
+
+
+@pytest.mark.parametrize("timestamp", ["backup1", "20261221", "20261221T120000Z\n"])
+def test_rejects_a_timestamp_the_deletion_would_not_recognise(timestamp: str) -> None:
+    with pytest.raises(S3PersistenceError, match="timestamp"):
+        _script(timestamp)
 
 
 def test_leaves_directories_it_does_not_know(bucket: Bucket) -> None:

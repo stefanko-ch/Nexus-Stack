@@ -114,6 +114,11 @@ SNAPSHOTS_TO_KEEP = 3
 # time budget. What it does not reach, the next teardown deletes.
 PRUNE_BUDGET_S = 600
 
+# The name of a snapshot directory, as Python and as bash (ERE) read it. The
+# deletion only considers directories of this shape, so a snapshot under any
+# other name would never be deleted.
+_SNAPSHOT_STAMP = "[0-9]{8}T[0-9]{6}Z"
+
 # ---------------------------------------------------------------------------
 # Identifier shape — protects the rendered bash from injection
 # ---------------------------------------------------------------------------
@@ -632,7 +637,7 @@ def _previous_latest_lines() -> list[str]:
         "  PREVIOUS_KNOWN=0",
         'elif grep -qxF "latest.txt" <<< "$SNAPSHOT_ROOT"; then',
         '  if ! PREVIOUS=$(timeout 120 rclone cat "$BUCKET/snapshots/latest.txt" | tr -d "\\r\\n") \\',
-        '    || [[ ! "$PREVIOUS" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then',
+        f'    || [[ ! "$PREVIOUS" =~ ^{_SNAPSHOT_STAMP}$ ]]; then',
         "    PREVIOUS_KNOWN=0",
         "  fi",
         "fi",
@@ -646,8 +651,8 @@ def _prune_lines() -> list[str]:
     Runs after ``latest.txt`` names the new snapshot. Always kept: that
     snapshot, and the one ``latest.txt`` named before. Only directories
     named like a snapshot timestamp are considered. Nothing is deleted
-    when the previous pointer or the listing cannot be read, or when the
-    listing lacks the snapshot just written, since it is then not a
+    when the previous pointer is missing or cannot be read, when the
+    listing cannot be read, or when the listing lacks the snapshot just written, since it is then not a
     listing to delete from.
 
     ``rclone delete`` rather than ``purge``: it only lists and deletes
@@ -667,7 +672,7 @@ def _prune_lines() -> list[str]:
         '    echo "  ✗ could not list the snapshots; deleting nothing" >&2',
         "    return 1",
         "  fi",
-        "  stamps=$(grep -E '^[0-9]{8}T[0-9]{6}Z/$' <<< \"$listing\" | tr -d / | LC_ALL=C sort -r) || true",
+        f"  stamps=$(grep -E '^{_SNAPSHOT_STAMP}/$' <<< \"$listing\" | tr -d / | LC_ALL=C sort -r) || true",
         '  if ! grep -qxF -- "$TIMESTAMP" <<< "$stamps"; then',
         '    echo "  ✗ the listing lacks the snapshot just written; deleting nothing" >&2',
         "    return 1",
@@ -680,6 +685,11 @@ def _prune_lines() -> list[str]:
         '      old="$stamp $old"',
         "    fi",
         "  done",
+        # Without a pointer nothing says which of them was verified.
+        '  if [ -n "$old" ] && [ -z "$PREVIOUS" ]; then',
+        '    echo "  ✗ there was no latest.txt before this snapshot; deleting nothing" >&2',
+        "    return 1",
+        "  fi",
         "  for stamp in $old; do",
         "    left=$((deadline - SECONDS))",
         '    if [ "$left" -le 0 ]; then',
@@ -786,11 +796,11 @@ def render_snapshot_script(
         )
     # ISO-8601 with safe filesystem chars only (no ``:``, since some
     # tools — including rclone on Windows-share remotes — choke on
-    # colons). Caller decides the format; we just verify it's
-    # injection-safe.
-    if not re.fullmatch(r"[0-9A-Za-z_-]+", timestamp):
+    # colons). Exactly the shape the deletion of old snapshots
+    # recognises, which is also injection-safe.
+    if not re.fullmatch(_SNAPSHOT_STAMP, timestamp):
         raise S3PersistenceError(
-            f"timestamp must be alphanumeric/underscore/dash only: {timestamp!r}",
+            f"timestamp must look like 20261221T120000Z: {timestamp!r}",
         )
 
     pg_targets = tuple(postgres_targets)
