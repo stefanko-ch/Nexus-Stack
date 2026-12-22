@@ -446,10 +446,16 @@ def provision_admin(
     ``script_runner`` is a DI seam for tests; production callers pass
     None and get :func:`_remote.ssh_run_script` (script-via-stdin so
     secrets never reach argv / ps).
+
+    The script runs detached, so a dropped SSH session does not end it
+    (#1052). Rerunning it after a drop would not be safe instead: between
+    the admin bootstrap and writing the credential files there is a moment
+    in which Infisical is initialised and nothing on disk can log in, and
+    a second run that finds that state cannot get out of it.
     """
     if not admin_email or not admin_password:
         return ProvisionResult(status="not-ready", token=None, project_id=None)
-    runner = script_runner or (lambda s: _remote.ssh_run_script(s, host=host))
+    runner = script_runner or (lambda s: _remote.ssh_run_script(s, host=host, detached=True))
     script = render_provision_admin_script(
         admin_email=admin_email,
         admin_password=admin_password,
@@ -2160,8 +2166,12 @@ echo "$OK:$FAIL"
         keeps it out of ``ps``, CI argv-logging, and any
         ``CalledProcessError`` / ``TimeoutExpired`` exception messages
         that would otherwise dump the full argv.
+
+        It runs detached, so a dropped SSH session does not end it. The
+        loop deletes its payloads when it is done, so a rerun after a drop
+        could find nothing left to push.
         """
-        ssh = ssh_runner or (lambda script: _remote.ssh_run_script(script))
+        ssh = ssh_runner or (lambda script: _remote.ssh_run_script(script, detached=True))
         rsync = rsync_runner or (
             lambda local, remote: _remote.rsync_to_remote(local, remote, delete=True)
         )

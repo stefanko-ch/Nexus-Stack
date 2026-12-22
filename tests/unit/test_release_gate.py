@@ -120,8 +120,7 @@ _FAKE_SSH = """#!/usr/bin/env bash
 # ssh -o BatchMode=yes nexus bash -s -- <action> <token>   (probe on stdin)
 calls_file="$(dirname "$0")/calls"
 echo $(( $(cat "$calls_file" 2>/dev/null || echo 0) + 1 )) > "$calls_file"
-if [ -n "${DROP_FIRST:-}" ] && [ ! -f "$(dirname "$0")/dropped" ]; then
-  touch "$(dirname "$0")/dropped"
+if [ "$(cat "$calls_file")" -le "${DROP_FIRST:-0}" ]; then
   exit 255
 fi
 shift 4   # -o BatchMode=yes nexus bash ; leaves: -s -- action token
@@ -150,7 +149,7 @@ def _run(
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / "ssh").write_text(_FAKE_SSH)
     (bin_dir / "ssh").chmod(0o755)
-    (bin_dir / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "sleep").write_text('#!/bin/sh\necho "$1" >> "$(dirname "$0")/slept"\n')
     (bin_dir / "sleep").chmod(0o755)
     # `timeout <s> ssh ...`: GNU timeout is not on macOS; this one just runs
     # the command, and exits 124 when told to by the test.
@@ -219,12 +218,37 @@ def test_bad_action_or_token_is_refused(tmp_path: Path, action: str, token: str)
     assert not (tmp_path / "bin" / "calls").exists(), "nothing reached the server"
 
 
-def test_a_dropped_connection_is_retried_once(tmp_path: Path) -> None:
+def test_a_connection_that_drops_for_two_minutes_still_runs_the_probe(tmp_path: Path) -> None:
+    """The drops of gate run 44587160177 went on for two and a half minutes (#1051)."""
     repo = _repo(tmp_path, {"a": _OK}, ["a"])
-    result = _run(tmp_path, repo, DROP_FIRST="1")
+    result = _run(tmp_path, repo, DROP_FIRST="4")
     assert result.returncode == 0, result.stdout
-    assert "retrying once" in result.stdout
-    assert (tmp_path / "bin" / "calls").read_text().strip() == "2"
+    assert "a answered on attempt 5" in result.stdout
+    slept = [int(s) for s in (tmp_path / "bin" / "slept").read_text().split()]
+    assert slept == sorted(slept), "the pauses grow"
+    assert sum(slept) >= 150
+
+
+def test_a_connection_that_stays_down_fails_after_the_last_retry(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {"a": _OK}, ["a"])
+    result = _run(tmp_path, repo, DROP_FIRST="99")
+    assert result.returncode == 1
+    assert "a: create failed (exit 255)" in result.stdout
+    assert (tmp_path / "bin" / "calls").read_text().strip() == "5"
+
+
+def test_each_probe_gets_its_own_retries(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {"a": _OK, "b": _OK}, ["a", "b"])
+    result = _run(tmp_path, repo, DROP_FIRST="7")
+    assert "a: create failed (exit 255)" in result.stdout
+    assert "b answered on attempt 3" in result.stdout
+
+
+def test_a_probe_that_fails_on_its_own_is_not_retried(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, {"a": "exit 3\n"}, ["a"])
+    result = _run(tmp_path, repo)
+    assert "a: create failed (exit 3)" in result.stdout
+    assert (tmp_path / "bin" / "calls").read_text().strip() == "1"
 
 
 @pytest.mark.parametrize("name", PROVEN)

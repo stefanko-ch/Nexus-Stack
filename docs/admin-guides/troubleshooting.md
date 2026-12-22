@@ -572,12 +572,18 @@ project targets.
 
 ## A long step and a dropped SSH session
 
-Three steps run on the server for minutes: starting the stacks (`compose-up`),
-the restore from R2 during a spin-up, and the snapshot to R2 during a teardown.
-Each has lost its SSH session in the field while the server carried on, which
-used to fail the run with `rc=255` and leave the stack half set up (#972, #941).
+Some steps must not depend on the SSH session that started them:
 
-These three now run **detached**. The script is started on the server
+- the ones that run for minutes: starting the stacks (`compose-up`), the restore
+  from R2 during a spin-up, and the snapshot to R2 during a teardown (#972, #941)
+- the ones that are short but cannot simply be run again: setting up Infisical's
+  admin account (`infisical-provision`, #1052) and pushing the secrets to it
+  (`infisical-bootstrap`)
+
+A dropped session used to fail such a run with `rc=255` and leave the stack half
+set up while the server carried on.
+
+These steps now run **detached**. The script is started on the server
 independently of the session, writes its output and exit status to a directory
 under `/run/nexus-deploy/`, and the pipeline polls for the result over short SSH
 calls. A dropped call is retried; the step fails with a transport error only
@@ -590,6 +596,9 @@ there before starting anything again:
 ssh nexus 'ls -la /run/nexus-deploy/*/ 2>/dev/null'
 ssh nexus 'tail -n 50 /run/nexus-deploy/*/out'
 ```
+
+The output of `infisical-provision` contains the Infisical token (base64 is not
+encryption), so do not paste it into an issue.
 
 A directory holding `rc` belongs to a script that has finished, and `rc` is its
 exit status. The directories are on tmpfs, so a reboot clears them, and a run

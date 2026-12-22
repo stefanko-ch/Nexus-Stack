@@ -730,7 +730,7 @@ def test_cli_infisical_bootstrap_happy_path(
 
     push_dir = tmp_path / "push"
 
-    def fake_ssh(_script: str) -> subprocess.CompletedProcess[str]:
+    def fake_ssh(_script: str, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args=["ssh"], returncode=0, stdout="3:0", stderr="")
 
     def fake_rsync(*_args: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -761,7 +761,7 @@ def test_cli_infisical_bootstrap_partial_failure_returns_1(
     surfaces this as a partial PhaseResult and continues the deploy."""
     from nexus_deploy.__main__ import main
 
-    def fake_ssh(_script: str) -> subprocess.CompletedProcess[str]:
+    def fake_ssh(_script: str, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args=["ssh"], returncode=0, stdout="2:1", stderr="")
 
     def fake_rsync(*_args: Any, **_kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -1068,6 +1068,25 @@ def test_provision_admin_unparseable_stdout_returns_not_ready() -> None:
     )
     assert result.status == "not-ready"
     assert result.token is None
+
+
+def test_the_infisical_scripts_survive_a_dropped_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Neither script can be rerun after a drop, so both run detached (#1052)."""
+    calls: list[dict[str, object]] = []
+
+    def fake_ssh(script: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(kwargs)
+        return subprocess.CompletedProcess(args=["ssh"], returncode=0, stdout="0:0")
+
+    monkeypatch.setattr("nexus_deploy._remote.ssh_run_script", fake_ssh)
+    monkeypatch.setattr("nexus_deploy._remote.rsync_to_remote", lambda *_a, **_k: None)
+
+    provision_admin(admin_email="ops@example.com", admin_password="pw", host="stack-host")
+    InfisicalClient(project_id="p", env="dev", token="t", push_dir=tmp_path / "push").bootstrap([])
+
+    assert calls == [{"host": "stack-host", "detached": True}, {"detached": True}]
 
 
 def test_cli_infisical_provision_admin_returns_1_when_creds_dropped(
