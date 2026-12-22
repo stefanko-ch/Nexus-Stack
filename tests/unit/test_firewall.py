@@ -262,7 +262,7 @@ def test_render_redpanda_config_substitutes_token() -> None:
     )
     rendered = render_redpanda_config(template, "example.com")
     assert REDPANDA_TEMPLATE_TOKEN not in rendered
-    assert "redpanda-kafka.example.com" in rendered
+    assert rendered == template.replace(REDPANDA_TEMPLATE_TOKEN, "redpanda-kafka.example.com")
 
 
 def test_the_kafka_address_is_the_name_its_dns_record_carries() -> None:
@@ -391,7 +391,7 @@ def test_compile_overrides_redpanda_full_path(tmp_path: Path) -> None:
     rp = result.redpanda
     assert "9092:19092" in rp.override.yaml_content
     assert "8081:8081" in rp.override.yaml_content
-    assert "redpanda-kafka.example.com" in rp.config_yaml
+    assert rp.config_yaml == "advertised_kafka_api: redpanda-kafka.example.com\n"
     assert REDPANDA_TEMPLATE_TOKEN not in rp.config_yaml
 
 
@@ -404,7 +404,7 @@ def test_configure_advertises_the_flat_hostname_on_a_tenant_stack(tmp_path: Path
         subdomain_separator="-",
     )
     rendered = tmp_path / "stacks" / "redpanda" / "config" / "redpanda-firewall.yaml"
-    assert "redpanda-kafka-user1.example.com" in rendered.read_text()
+    assert rendered.read_text() == "advertised_kafka_api: redpanda-kafka-user1.example.com\n"
 
 
 def test_compile_overrides_clickhouse_asymmetric_native_port(tmp_path: Path) -> None:
@@ -976,7 +976,7 @@ def test_cli_firewall_configure_reads_the_subdomain_separator(
     monkeypatch.setattr("sys.stdin", _StdinFake('{"redpanda-1": {"port": 9092}}'))
     assert _firewall_configure(["--project-root", str(tmp_path), "--domain", "u1.example.com"]) == 0
     rendered = tmp_path / "stacks" / "redpanda" / REDPANDA_RENDERED_PATH
-    assert "redpanda-kafka-u1.example.com" in rendered.read_text()
+    assert rendered.read_text() == "advertised_kafka_api: redpanda-kafka-u1.example.com\n"
 
 
 def test_cli_firewall_configure_skipped_service_returns_1(
