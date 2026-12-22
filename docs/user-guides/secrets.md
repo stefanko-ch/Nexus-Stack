@@ -92,8 +92,8 @@ Available only when the stack is deployed and Resend is configured.
 
 Click **Sync Now** in the **Sync to Databricks** panel on the [Integrations page](./integrations.md) to mirror every secret on this page into the Databricks `nexus` secret scope. Keys are pushed with a folder prefix (e.g. `postgres/POSTGRES_USERNAME`) so notebooks can reach them via `dbutils.secrets.get(scope="nexus", key="postgres/POSTGRES_USERNAME")`.
 
-The sync also removes any scope keys that are no longer in Infisical — that way the scope stays a clean mirror rather than accumulating stale entries.
+The sync also removes scope keys that are no longer in Infisical, so the scope does not collect stale entries. If a whole folder is missing from Infisical's answer, its keys are kept and the Integrations page asks what to do with them; see [When a folder is missing](./integrations.md#when-a-folder-is-missing).
 
-> **The `nexus` scope is a strict mirror.** Keys you add manually in Databricks under this scope that are not also in Infisical will be deleted on the next sync. Keep unrelated Databricks-only secrets in a different scope.
+> **Do not add your own keys to the `nexus` scope.** A key you add there under a folder that Infisical has, or without a folder, is deleted on the next sync. Keep unrelated Databricks-only secrets in a different scope.
 
 The button is disabled until you've saved a Databricks workspace URL and token on the [Integrations page](./integrations.md). See [Integrations → Databricks](./integrations.md) for the full walkthrough.
