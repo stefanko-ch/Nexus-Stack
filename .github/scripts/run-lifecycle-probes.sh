@@ -12,6 +12,10 @@
 # two and a half minutes after a deploy (#1051). Any other exit status is the
 # probe's own answer and fails at once.
 #
+# A dropped session does not have to end the script on the server, so each
+# probe runs under a lock of its own there. A retry waits for the attempt
+# before it instead of writing the same artefact at the same time.
+#
 # Each probe gets PROBE_TIMEOUT_S (default 600 s, enough for the Spark
 # round trips). A probe that hangs past it fails with exit 124 instead of
 # holding the gate's lock and keeping its final teardown from starting.
@@ -55,7 +59,7 @@ while IFS= read -r stack; do
   echo "── $stack: $PROBE_ACTION"
   retries=0
   while :; do
-    timeout "${PROBE_TIMEOUT_S:-600}" ssh -o BatchMode=yes nexus bash -s -- "$PROBE_ACTION" "$PROBE_TOKEN" < "$probe"
+    timeout "${PROBE_TIMEOUT_S:-600}" ssh -o BatchMode=yes nexus flock "/run/lock/nexus-probe-$stack" bash -s -- "$PROBE_ACTION" "$PROBE_TOKEN" < "$probe"
     status=$?
     if [ "$status" -eq 124 ]; then
       echo "   no answer within ${PROBE_TIMEOUT_S:-600}s"

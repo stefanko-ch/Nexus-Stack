@@ -594,11 +594,11 @@ there before starting anything again:
 
 ```bash
 ssh nexus 'ls -la /run/nexus-deploy/*/ 2>/dev/null'
-ssh nexus 'tail -n 50 /run/nexus-deploy/*/out'
+ssh nexus 'tail -n 50 /run/nexus-deploy/*/out' | sed -E 's/token=[^ ]+/token=<redacted>/'
 ```
 
-The output of `infisical-provision` contains the Infisical token (base64 is not
-encryption), so do not paste it into an issue.
+The `sed` is there because the output of `infisical-provision` contains the
+Infisical token. It is base64-encoded, which is not encryption.
 
 A directory holding `rc` belongs to a script that has finished, and `rc` is its
 exit status. The directories are on tmpfs, so a reboot clears them, and a run

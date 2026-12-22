@@ -117,13 +117,16 @@ def test_the_spin_up_probe_step_fails_the_run_and_takes_its_inputs_from_env() ->
 # ---- the probe runner, against a stand-in ssh ----------------------------------------
 
 _FAKE_SSH = """#!/usr/bin/env bash
-# ssh -o BatchMode=yes nexus bash -s -- <action> <token>   (probe on stdin)
+# ssh -o BatchMode=yes nexus flock <lock> bash -s -- <action> <token>
+# (probe on stdin)
 calls_file="$(dirname "$0")/calls"
 echo $(( $(cat "$calls_file" 2>/dev/null || echo 0) + 1 )) > "$calls_file"
 if [ "$(cat "$calls_file")" -le "${DROP_FIRST:-0}" ]; then
   exit 255
 fi
-shift 4   # -o BatchMode=yes nexus bash ; leaves: -s -- action token
+[ "$4" = flock ] || exit 9
+echo "$5" >> "$(dirname "$0")/locks"
+shift 6   # -o BatchMode=yes nexus flock <lock> bash ; leaves: -s -- action token
 shift 2   # -s --
 exec bash -s -- "$@"
 """
@@ -242,6 +245,15 @@ def test_each_probe_gets_its_own_retries(tmp_path: Path) -> None:
     result = _run(tmp_path, repo, DROP_FIRST="7")
     assert "a: create failed (exit 255)" in result.stdout
     assert "b answered on attempt 3" in result.stdout
+
+
+def test_each_probe_runs_under_its_own_lock_on_the_server(tmp_path: Path) -> None:
+    """A retry must not overlap the attempt whose session dropped, and one
+    stack's hanging probe must not hold up the next stack's."""
+    repo = _repo(tmp_path, {"a": _OK, "b": _OK}, ["a", "b"])
+    _run(tmp_path, repo)
+    locks = (tmp_path / "bin" / "locks").read_text().split()
+    assert locks == ["/run/lock/nexus-probe-a", "/run/lock/nexus-probe-b"]
 
 
 def test_a_probe_that_fails_on_its_own_is_not_retried(tmp_path: Path) -> None:
