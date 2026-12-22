@@ -390,11 +390,11 @@ import Layout from '../layouts/Layout.astro';
       dbxLast.parentElement.appendChild(details);
     }
 
-    renderHeldFolders(data && data.heldFolders);
+    renderHeldFolders(data && data.heldFolders, data && data.workspace);
   }
 
   // Folders the last sync kept because Infisical did not return them.
-  function renderHeldFolders(folders) {
+  function renderHeldFolders(folders, workspace) {
     if (!dbxLast || !Array.isArray(folders) || folders.length === 0) return;
     const box = document.createElement('div');
     box.className = 'databricks-held';
@@ -412,7 +412,7 @@ import Layout from '../layouts/Layout.astro';
       btn.textContent = 'Remove from Databricks';
       btn.disabled = dbxSyncing;
       btn.setAttribute('aria-label', 'Remove ' + f.name + ' from Databricks');
-      btn.addEventListener('click', function() { syncDatabricks([f.name]); });
+      btn.addEventListener('click', function() { syncDatabricks([f.name], workspace); });
       row.append(name, btn);
       box.appendChild(row);
     });
@@ -449,7 +449,7 @@ import Layout from '../layouts/Layout.astro';
 
   // One sync is several POSTs: each handles as many keys as one Pages
   // Function invocation may, and `next` says where to go on.
-  async function syncDatabricks(removeFolders) {
+  async function syncDatabricks(removeFolders, workspace) {
     if (!dbxBtn || dbxSyncing) return;
     dbxSyncing = true;
     const originalHTML = dbxBtn.innerHTML;
@@ -457,7 +457,7 @@ import Layout from '../layouts/Layout.astro';
     document.querySelectorAll('.databricks-held button').forEach(function(b) { b.disabled = true; });
     dbxBtn.innerHTML = '<span class="spinner"></span><span class="label">Syncing&hellip;</span>';
     const label = dbxBtn.querySelector('.label');
-    let body = { removeFolders: removeFolders || [] };
+    let body = { removeFolders: removeFolders || [], workspace: workspace };
     try {
       let data;
       do {

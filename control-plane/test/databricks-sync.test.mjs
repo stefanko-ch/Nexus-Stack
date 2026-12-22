@@ -11,14 +11,15 @@ import { _resetJwksCache } from '../functions/api/_utils/access-jwt.js';
 import { makeKeypair, signToken } from './helpers.mjs';
 
 const ORIGIN = 'https://control.example.com';
+const HOST = 'https://dbc.example.com';
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** `folders`: { name: { KEY: value } }. `scope`: a Map that stands for Databricks. */
-async function setup({ folders, scope = new Map(), rejectPut = () => false, listStatus = 200 }) {
+async function setup({ folders, scope = new Map(), rejectPut = () => false, rejectDelete = () => false, listStatus = 200 }) {
   const { privateKey, jwk, kid } = await makeKeypair();
   const token = await signToken({ privateKey, kid });
-  const kv = new Map([['databricks_host', 'https://dbc.example.com'], ['databricks_token', 'dapi']]);
+  const kv = new Map([['databricks_host', HOST], ['databricks_token', 'dapi']]);
   const world = { folders, scope, kv, listStatus, infisicalStatus: 200, perStep: [], scopeExists: scope.size > 0 };
   let count = 0;
   const env = {
@@ -26,7 +27,13 @@ async function setup({ folders, scope = new Map(), rejectPut = () => false, list
     DOMAIN: 'example.com', INFISICAL_TOKEN: 't', INFISICAL_PROJECT_ID: 'p',
     NEXUS_KV: {
       get: async (k) => { count += 1; return kv.get(k) ?? null; },
-      put: async (k, v) => { count += 1; kv.set(k, v); },
+      put: async (k, v) => {
+        count += 1;
+        // Real KV refuses a second write to a key within a second.
+        if (world.kvLimit && Date.now() - (world.written ?? 0) < 1000) throw new Error('KV PUT failed: 429 Too Many Requests');
+        world.written = Date.now();
+        kv.set(k, v);
+      },
     },
     NEXUS_DB: { prepare: () => ({ bind: () => ({ run: async () => { count += 1; } }) }) },
   };
@@ -57,6 +64,7 @@ async function setup({ folders, scope = new Map(), rejectPut = () => false, list
       scope.set(body.key, body.string_value);
       return json({});
     }
+    if (u.pathname.endsWith('/delete') && rejectDelete(body.key)) return json({ error_code: 'INTERNAL_ERROR' }, 500);
     if (u.pathname.endsWith('/delete')) { scope.delete(body.key); return json({}); }
     throw new Error(`unexpected request ${url}`);
   };
@@ -146,7 +154,7 @@ test('an empty inventory deletes no folder', async () => {
 test('only the folder the user names is removed', async () => {
   const scope = new Map([['kestra/A', '1'], ['spark/A', '1']]);
   const world = await setup({ folders: manyFolders(30), scope });
-  const result = await world.sync({ removeFolders: ['kestra'] });
+  const result = await world.sync({ removeFolders: ['kestra'], workspace: HOST });
   assert.equal(result.deleted, 1);
   assert.equal(scope.has('kestra/A'), false);
   assert.deepEqual(result.heldFolders, [{ name: 'spark', keys: 1 }]);
@@ -154,7 +162,7 @@ test('only the folder the user names is removed', async () => {
 
 test('a named folder that is back in Infisical keeps its keys', async () => {
   const world = await setup({ folders: { kestra: { A: 'new' } }, scope: new Map([['kestra/A', 'old']]) });
-  await world.sync({ removeFolders: ['kestra'] });
+  await world.sync({ removeFolders: ['kestra'], workspace: HOST });
   assert.equal(world.scope.get('kestra/A'), 'new');
 });
 
@@ -218,6 +226,56 @@ test('a folder whose secrets are all empty is not a missing folder', async () =>
   assert.equal(result.status, 'success');
   assert.deepEqual(result.heldFolders, []);
   assert.equal(world.scope.size, 0);
+});
+
+test('a folder picked in one workspace is not removed from another', async () => {
+  const world = await setup({ folders: {}, scope: new Map([['kestra/A', '1']]) });
+  const { workspace } = await world.sync();
+  assert.equal(workspace, HOST);
+  assert.equal(world.lastSync().workspace, HOST);
+  world.kv.set('databricks_host', 'https://other.example.com');
+  for (const body of [{ removeFolders: ['kestra'], workspace }, { removeFolders: ['kestra'] }]) {
+    const { status, data } = await world.post(body);
+    assert.equal(status, 409);
+    assert.match(data.message, /another Databricks workspace/);
+  }
+  assert.ok(world.scope.has('kestra/A'));
+});
+
+test('a folder that could not be removed completely stays in the list', async () => {
+  const scope = new Map([['kestra/A', '1'], ['kestra/B', '2']]);
+  const world = await setup({ folders: { pg: { P: 'x' } }, scope, rejectDelete: (k) => k === 'kestra/B' });
+  const result = await world.sync({ removeFolders: ['kestra'], workspace: HOST });
+  assert.equal(result.deleted, 1);
+  assert.deepEqual(result.heldFolders, [{ name: 'kestra', keys: 1 }]);
+});
+
+test('a key renamed during the run is not lost under both names', async () => {
+  const scope = new Map([['pg/OLD', 'x'], ['kestra/A', '1']]);
+  const world = await setup({ folders: { pg: { OLD: 'x' } }, scope });
+  let { data } = await world.post({ removeFolders: ['kestra'], workspace: HOST });
+  world.folders.pg = { NEW: 'x' };
+  while (data.next) ({ data } = await world.post({ next: data.next }));
+  assert.equal(data.status, 'partial');
+  assert.ok(scope.has('pg/OLD'));
+  assert.deepEqual(data.heldFolders, [{ name: 'kestra', keys: 1 }]);
+  await world.sync();
+  assert.deepEqual([...scope.keys()].sort(), ['kestra/A', 'pg/NEW']);
+});
+
+test('two secrets for one scope key are reported', async () => {
+  const world = await setup({ folders: { '': { A: '1' }, root: { A: '2' } } });
+  const result = await world.sync();
+  assert.equal(result.status, 'partial');
+  assert.equal(result.upserted, 1);
+  assert.match(result.warnings.join(), /more than one secret for root\/A/);
+});
+
+test('the result of a short run is saved although KV takes one write per second', async () => {
+  const world = await setup({ folders: { pg: { PASSWORD: 'x' } } });
+  world.kvLimit = true;
+  await world.sync();
+  assert.equal(world.lastSync().status, 'success');
 });
 
 test('when the scope cannot be listed nothing is deleted and the run is partial', async () => {

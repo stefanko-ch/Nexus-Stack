@@ -28,7 +28,7 @@ import { fetchWithTimeout } from './_utils/fetch-with-timeout.js';
 import { safeHttpsUrl } from './_utils/url.js';
 import { logApiCall, logError } from './_utils/logger.js';
 import { fetchAllInfisicalSecrets } from './_utils/infisical.js';
-import { inventoryDigest, planDeletions, readRun, takeStep } from './_utils/databricks-sync-plan.js';
+import { folderOfScopeKey, inventoryDigest, planDeletions, readRun, takeStep } from './_utils/databricks-sync-plan.js';
 import { requireAdmin } from './_utils/require-admin.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
 
@@ -118,11 +118,21 @@ async function runInBatches(items, batchSize, worker) {
 
 async function saveLastSync(env, payload) {
   if (!env.NEXUS_KV) return;
-  try {
-    await env.NEXUS_KV.put('databricks_last_sync', JSON.stringify(payload));
-  } catch (err) {
-    // Best-effort — the sync itself already succeeded/failed and returned.
-    console.error('Failed to persist databricks_last_sync to KV:', err);
+  const value = JSON.stringify(payload);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await env.NEXUS_KV.put('databricks_last_sync', value);
+      return;
+    } catch (err) {
+      if (attempt === 3) {
+        // Best-effort — the sync itself already succeeded/failed and returned.
+        console.error('Failed to persist databricks_last_sync to KV:', err);
+        return;
+      }
+      // KV takes one write per second to a key, and a short sync writes its
+      // result less than a second after its first step wrote the marker.
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    }
   }
 }
 
@@ -174,6 +184,17 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: false, error: 'Request body is not a sync request.' }, 400);
   }
 
+  // The folder was picked from the result of one workspace. Its keys in
+  // another one were never shown to the user.
+  if (run.first && run.removeFolders.length > 0 && run.host !== host) {
+    return jsonResponse({
+      success: false,
+      status: 'failure',
+      timestamp: new Date().toISOString(),
+      message: 'This list belongs to another Databricks workspace. Nothing was removed. Click Sync Now first.',
+    }, 409);
+  }
+
   if (run.first) {
     await logApiCall(env.NEXUS_DB, '/api/databricks-sync', 'POST', {
       action: 'databricks_sync_start',
@@ -212,13 +233,18 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: false, error: inventory.message }, 400);
   }
 
-  // Flatten groups → [{ scopeKey, value }]
-  const desired = [];
+  // Flatten groups → [{ scopeKey, value }], one entry per key: the folder
+  // `/root` and the root itself have the same name here.
+  const byScopeKey = new Map();
+  const duplicates = new Set();
   for (const group of inventory.groups) {
     for (const secret of group.secrets) {
-      desired.push({ scopeKey: `${group.name}/${secret.key}`, value: secret.value });
+      const scopeKey = `${group.name}/${secret.key}`;
+      if (byScopeKey.has(scopeKey)) duplicates.add(scopeKey);
+      byScopeKey.set(scopeKey, secret.value);
     }
   }
+  const desired = [...byScopeKey].map(([scopeKey, value]) => ({ scopeKey, value }));
 
   // Compared in every step: a value written in between may be one that
   // Infisical has taken back by the last step.
@@ -291,8 +317,11 @@ export async function onRequestPost(context) {
 
   // 4. Delete what Infisical no longer has, except whole missing folders
   const warnings = [...(inventory.warnings || [])];
+  if (duplicates.size > 0) {
+    warnings.push(`Infisical has more than one secret for ${[...duplicates].join(', ')}; only one of them was synced.`);
+  }
   if (changed) {
-    warnings.push('Secrets changed in Infisical while the sync ran, so some keys may hold the old value. Click Sync Now again.');
+    warnings.push('Secrets changed in Infisical while the sync ran, so some keys may hold the old value or be missing, and stale keys were kept. Click Sync Now again.');
   }
   let driftCleanupSkipped = false;
   let heldFolders = [];
@@ -301,16 +330,26 @@ export async function onRequestPost(context) {
       existingKeys: await listScopeKeys(host, token),
       desiredKeys: new Set(desired.map((d) => d.scopeKey)),
       folders: new Set(inventory.folders),
-      removeFolders: new Set(run.removeFolders),
+      // After a change nothing more is removed, so the folder stays listed.
+      removeFolders: new Set(changed ? [] : run.removeFolders),
     });
     heldFolders = plan.heldFolders;
-    const { step, more } = takeStep(plan.stale, (k) => k, run.after);
+    // A renamed key may not have been written under its new name yet.
+    const { step, more } = takeStep(changed ? [] : plan.stale, (k) => k, run.after);
     const results = await callEach(step, '/api/2.0/secrets/delete', (key) => ({
       scope: SCOPE_NAME,
       key,
     }), 'delete: ');
     run.deleted += results.filter(Boolean).length;
     if (more) return continueWith('delete', step[step.length - 1]);
+    // A folder the user removed is listed again when some of its keys could
+    // not be deleted, or its button would be gone and the keys still there.
+    for (const name of run.removeFolders) {
+      const left = run.failed.filter((f) => folderOfScopeKey(f.key) === name).length;
+      if (left > 0 && !inventory.folders.includes(name) && !heldFolders.some((h) => h.name === name)) {
+        heldFolders.push({ name, keys: left });
+      }
+    }
   } catch (err) {
     // Non-fatal: the upserts are done, but without the list the scope is
     // not known to be a mirror, so the run is only partial.
@@ -343,6 +382,7 @@ export async function onRequestPost(context) {
     failed,
     warnings,
     heldFolders,
+    workspace: host,
   };
 
   await saveLastSync(env, result);
