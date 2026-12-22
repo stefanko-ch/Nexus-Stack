@@ -1243,6 +1243,9 @@ def render_snapshot_script(
             'echo "→ snapshot: pointing snapshots/latest at $TIMESTAMP"',
             'echo "$TIMESTAMP" > "$WORKDIR/latest.txt"',
             'rclone copyto "$WORKDIR/latest.txt" "$BUCKET/snapshots/latest.txt"',
+            # `latest` now holds these or something newer. If the teardown
+            # fails after this and is run again, it must not use them.
+            f"rm -rf {shlex.quote(SWITCHED_OFF_DUMPS_DIR)}",
             "",
             'echo "✓ snapshot complete: $SNAPSHOT_PREFIX"',
             "",

@@ -247,8 +247,12 @@ DUMPS_DIR={dumps_q}
 
 # Dump one database if its container belongs to $stack_dir.
 dump_database() {{
-    local container=$1 database=$2 user=$3 marker=$4 state workdir tmp
-    state=$(docker inspect --type container --format '{{{{.State.Running}}}} {{{{index .Config.Labels "com.docker.compose.project.working_dir"}}}}' "$container" 2>/dev/null) || return 0
+    local container=$1 database=$2 user=$3 marker=$4 names state workdir tmp
+    # Only a listing without the container says that it is absent; a docker
+    # that does not answer must not pass for that.
+    names=$(docker ps -a --format '{{{{.Names}}}}') || return 1
+    grep -qxF -- "$container" <<< "$names" || return 0
+    state=$(docker inspect --type container --format '{{{{.State.Running}}}} {{{{index .Config.Labels "com.docker.compose.project.working_dir"}}}}' "$container") || return 1
     workdir=${{state#* }}
     [ "$workdir" -ef "$stack_dir" ] || return 0
     [ -e "$marker" ] || return 0

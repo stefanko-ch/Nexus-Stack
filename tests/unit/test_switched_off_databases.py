@@ -31,7 +31,9 @@ GIT = PostgresDumpTarget(container="git-db", database="git", user="nexus-git")
 # A container is the file $CONTAINERS/<name>: running state, project directory.
 _DOCKER = r"""#!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+if [ "$1" = "${DOCKER_FAILS:-}" ]; then echo "daemon error" >&2; exit 1; fi
 case "$1" in
+  ps) ls "$CONTAINERS" ;;
   inspect)
     f="$CONTAINERS/${!#}"
     [ -f "$f" ] || { echo "No such object" >&2; exit 1; }
@@ -204,6 +206,29 @@ def test_a_failed_dump_leaves_the_stack_running(server: Server) -> None:
     assert folder.exists()
     assert (server.root / "containers" / "wiki-db").exists()
     assert list(server.dumps.iterdir()) == []
+
+
+@pytest.mark.parametrize("command", ["ps", "inspect"])
+def test_a_docker_that_does_not_answer_is_not_an_absent_database(
+    server: Server, command: str
+) -> None:
+    folder = server.deploy("wiki", "wiki-db")
+    result = server.switch_off_all_but(DOCKER_FAILS=command)
+    assert "RESULT stopped=0 removed=0 failed=1" in result.stdout
+    assert folder.exists()
+
+
+def test_a_dump_from_when_it_was_off_does_not_replace_a_newer_backup(server: Server) -> None:
+    """The teardown failed after its backup, and the stack was then removed
+    without a new dump, because its database was down."""
+    server.dumps.mkdir()
+    (server.dumps / "wiki.dump.gz").write_bytes(gzip.compress(b"from when it was off"))
+    server.deploy("wiki", "wiki-db")
+    assert server.teardown().returncode == 0
+    (server.root / "containers" / "wiki-db").unlink()
+    result = server.teardown()
+    assert result.returncode == 0, result.stderr
+    assert server.latest_dumps() == {"wiki": "live wiki-db"}
 
 
 def test_a_database_never_restored_here_is_not_dumped(server: Server) -> None:
