@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shlex
@@ -750,6 +751,45 @@ def test_cli_infisical_bootstrap_happy_path(
     assert rc == 0
     assert "pushed=3" in captured.out
     assert "failed=0" in captured.out
+
+
+def test_cli_infisical_bootstrap_uses_the_subdomain_separator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Run by hand on a class stack, it must not write the dotted addresses back."""
+    from nexus_deploy.__main__ import main
+
+    seen: list[BootstrapEnv] = []
+
+    def fake_compute(_config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
+        seen.append(env)
+        return []
+
+    monkeypatch.setattr("nexus_deploy.__main__.compute_folders", fake_compute)
+    monkeypatch.setattr(sys, "argv", ["nexus-deploy", "infisical", "bootstrap"])
+    monkeypatch.setattr(sys, "stdin", _StubStdin("{}"))
+    for var, value in (
+        ("PROJECT_ID", "p"),
+        ("INFISICAL_TOKEN", "t"),
+        ("DOMAIN", "user1.example.com"),
+        ("SUBDOMAIN_SEPARATOR", "-"),
+    ):
+        monkeypatch.setenv(var, value)
+    main()
+    assert [env.subdomain_separator for env in seen] == ["-"]
+
+
+def test_every_cli_command_that_knows_the_domain_knows_the_separator() -> None:
+    source = Path(__file__).parents[2] / "src" / "nexus_deploy" / "__main__.py"
+    calls = [
+        node
+        for node in ast.walk(ast.parse(source.read_text()))
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "BootstrapEnv"
+    ]
+    with_domain = [c for c in calls if any(k.arg == "domain" for k in c.keywords)]
+    assert len(with_domain) >= 5
+    for call in with_domain:
+        assert any(k.arg == "subdomain_separator" for k in call.keywords), call.lineno
 
 
 def test_cli_infisical_bootstrap_partial_failure_returns_1(
