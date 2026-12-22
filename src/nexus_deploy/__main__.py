@@ -2080,6 +2080,7 @@ def _firewall_configure(args: list[str]) -> int:
         project_root = Path.cwd()
     if domain is None:
         domain = os.environ.get("DOMAIN", "").strip()
+    subdomain_separator = (os.environ.get("SUBDOMAIN_SEPARATOR") or ".").strip() or "."
 
     firewall_json = sys.stdin.read()
 
@@ -2088,6 +2089,7 @@ def _firewall_configure(args: list[str]) -> int:
             firewall_json=firewall_json,
             stacks_dir=project_root,
             domain=domain,
+            subdomain_separator=subdomain_separator,
         )
     except ValueError as exc:
         print(f"firewall configure: {exc}", file=sys.stderr)

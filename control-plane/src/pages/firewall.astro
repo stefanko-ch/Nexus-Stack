@@ -296,6 +296,7 @@ import Layout from '../layouts/Layout.astro';
 
   let currentRules = [];
   let currentDomain = '';
+  let currentSeparator = '.';
 
   function groupRules(rules) {
     const groups = {};
@@ -342,7 +343,7 @@ import Layout from '../layouts/Layout.astro';
         if (rule.pending) html += '<span class="fw-rule-pending">STAGED</span>';
         html += '</div>';
         html += '<span class="fw-rule-port">Port ' + rule.port;
-        if (rule.dnsRecord) html += ' &mdash; <span class="fw-rule-dns">' + escapeHtml(rule.dnsRecord) + '.' + escapeHtml(domainDisplay) + '</span>';
+        if (rule.dnsRecord) html += ' &mdash; <span class="fw-rule-dns">' + escapeHtml(rule.dnsRecord + currentSeparator + domainDisplay) + '</span>';
         html += '</span>';
         html += '<div class="fw-rule-ip">';
         const inputId = 'ip-' + escapeAttr(rule.serviceName) + '-' + rule.port;
@@ -369,7 +370,7 @@ import Layout from '../layouts/Layout.astro';
     list.innerHTML = enabled.map(r =>
       '<div class="connection-item">' +
         '<span class="connection-label">' + escapeHtml(r.label || r.serviceName) + ':</span>' +
-        '<span class="connection-host">' + escapeHtml(r.dnsRecord) + '.' + escapeHtml(domainDisplay) + ':' + r.port + '</span>' +
+        '<span class="connection-host">' + escapeHtml(r.dnsRecord + currentSeparator + domainDisplay) + ':' + r.port + '</span>' +
       '</div>'
     ).join('');
   }
@@ -381,6 +382,7 @@ import Layout from '../layouts/Layout.astro';
       if (!data.success) throw new Error(data.error);
       currentRules = data.rules || [];
       currentDomain = data.domain || '';
+      currentSeparator = data.subdomainSeparator || '.';
       renderRules(currentRules);
       renderConnectionInfo(currentRules);
     } catch (err) {

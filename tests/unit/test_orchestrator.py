@@ -2114,6 +2114,26 @@ def test_phase_firewall_configure_zero_entry(
     assert "zero-entry" in result.detail
 
 
+def test_phase_firewall_configure_passes_the_subdomain_separator(
+    orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from dataclasses import replace
+
+    from nexus_deploy.firewall import GenerateResult, WriteResult
+
+    seen: dict[str, Any] = {}
+
+    def fake_configure(**kwargs: Any) -> tuple[GenerateResult, WriteResult]:
+        seen.update(kwargs)
+        return GenerateResult(compiled=(), redpanda=None, zero_entry=True), WriteResult(written=())
+
+    monkeypatch.setattr("nexus_deploy.orchestrator._firewall.configure", fake_configure)
+    orchestrator.bootstrap_env = replace(orchestrator.bootstrap_env, subdomain_separator="-")
+    orchestrator.project_root = tmp_path
+    orchestrator._phase_firewall_configure()
+    assert seen["subdomain_separator"] == "-"
+
+
 def test_phase_firewall_configure_partial_when_skipped(
     orchestrator: Orchestrator,
     monkeypatch: pytest.MonkeyPatch,

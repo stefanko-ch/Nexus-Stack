@@ -1150,6 +1150,7 @@ class Orchestrator:
                 firewall_json=self.firewall_json,
                 stacks_dir=self.project_root,
                 domain=self.domain,
+                subdomain_separator=self.bootstrap_env.subdomain_separator,
             )
         except (ValueError, FileNotFoundError) as exc:
             return PhaseResult(

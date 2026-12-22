@@ -1070,6 +1070,19 @@ def test_provision_admin_unparseable_stdout_returns_not_ready() -> None:
     assert result.token is None
 
 
+def test_redpanda_addresses_follow_the_subdomain_separator() -> None:
+    """They must be the names the DNS records carry (#1054)."""
+    env = BootstrapEnv(domain="user1.example.com", subdomain_separator="-")
+    folders = compute_folders(NexusConfig.from_secrets_json("{}"), env)
+    secrets = next(f for f in folders if f.name == "redpanda").secrets
+    assert {k: v for k, v in secrets.items() if k.endswith("_PUBLIC_URL")} == {
+        "REDPANDA_KAFKA_PUBLIC_URL": "redpanda-kafka-user1.example.com:9092",
+        "REDPANDA_SCHEMA_REGISTRY_PUBLIC_URL": "redpanda-schema-registry-user1.example.com:18081",
+        "REDPANDA_ADMIN_PUBLIC_URL": "redpanda-admin-user1.example.com:9644",
+        "REDPANDA_CONNECT_PUBLIC_URL": "redpanda-connect-api-user1.example.com:4195",
+    }
+
+
 def test_the_infisical_scripts_survive_a_dropped_session(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

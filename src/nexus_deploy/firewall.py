@@ -23,7 +23,7 @@ expose TCP ports through the Cloudflare Tunnel. Three responsibilities:
      * everything else: ``p:p``
    PLUS a substituted ``redpanda-firewall.yaml`` produced from
    ``stacks/redpanda/config/redpanda-firewall.yaml.template`` with
-   ``__REDPANDA_KAFKA_DOMAIN__`` replaced by ``redpanda-kafka.<domain>``.
+   ``__REDPANDA_KAFKA_DOMAIN__`` replaced by the public Kafka hostname.
 
 3. **Write** the generated artifacts atomically (mktemp + os.replace
    in the target dir) so a partial write from a crashing
@@ -70,8 +70,12 @@ from typing import Any, cast
 
 import yaml
 
+from nexus_deploy.config import service_host
+
 REDPANDA_TEMPLATE_TOKEN = "__REDPANDA_KAFKA_DOMAIN__"  # noqa: S105 (template placeholder, not a secret)
-REDPANDA_DOMAIN_PREFIX = "redpanda-kafka."
+# Must equal the `dns_record` of the Kafka port in
+# .github/scripts/sync-firewall-rules.sh, which names the DNS record.
+REDPANDA_KAFKA_HOST = "redpanda-kafka"
 COMPOSE_FILENAME = "docker-compose.yml"
 OVERRIDE_FILENAME = "docker-compose.firewall.yml"
 REDPANDA_TEMPLATE_PATH = "config/redpanda-firewall.yaml.template"
@@ -294,11 +298,12 @@ def render_redpanda_compose_override(host_ports: list[int]) -> str:
     return render_compose_override("redpanda", mappings)
 
 
-def render_redpanda_config(template_text: str, domain: str) -> str:
+def render_redpanda_config(template_text: str, domain: str, subdomain_separator: str = ".") -> str:
     """Substitute the ``__REDPANDA_KAFKA_DOMAIN__`` placeholder with
-    ``redpanda-kafka.<domain>``. Mirrors::
-
-        sed "s/__REDPANDA_KAFKA_DOMAIN__/redpanda-kafka.$DOMAIN/g" template
+    the broker's public hostname, ``redpanda-kafka.<domain>``, or
+    ``redpanda-kafka-<domain>`` with ``subdomain_separator='-'``. It has to
+    be the name the DNS record carries: a client that reached the broker is
+    told to reconnect to this address (#1054).
 
     A missing ``domain`` (empty string) raises ``ValueError`` — the
     legacy bash skipped silently when ``$DOMAIN`` was empty (the
@@ -326,7 +331,7 @@ def render_redpanda_config(template_text: str, domain: str) -> str:
             f"the template. Refusing to write an unsubstituted config that "
             f"would make RedPanda advertise a wrong external address.",
         )
-    replacement = f"{REDPANDA_DOMAIN_PREFIX}{domain}"
+    replacement = service_host(REDPANDA_KAFKA_HOST, domain, subdomain_separator)
     return template_text.replace(REDPANDA_TEMPLATE_TOKEN, replacement)
 
 
@@ -335,6 +340,7 @@ def compile_overrides(
     firewall_json: str,
     stacks_dir: Path,
     domain: str,
+    subdomain_separator: str = ".",
 ) -> GenerateResult:
     """Parse + render all firewall-override artifacts.
 
@@ -393,7 +399,7 @@ def compile_overrides(
             raise FileNotFoundError(
                 f"RedPanda firewall template missing: {template_path}",
             ) from exc
-        config_yaml = render_redpanda_config(template_text, domain)
+        config_yaml = render_redpanda_config(template_text, domain, subdomain_separator)
         override_yaml = render_redpanda_compose_override(redpanda_ports)
         redpanda = RedpandaArtifacts(
             override=CompiledOverride(
@@ -546,6 +552,7 @@ def configure(
     firewall_json: str,
     stacks_dir: Path,
     domain: str,
+    subdomain_separator: str = ".",
 ) -> tuple[GenerateResult, WriteResult]:
     """One-shot orchestration: compile + write + stale-cleanup.
 
@@ -559,6 +566,7 @@ def configure(
         firewall_json=firewall_json,
         stacks_dir=stacks_dir,
         domain=domain,
+        subdomain_separator=subdomain_separator,
     )
     write = write_overrides(gen, stacks_dir=stacks_dir)
     return gen, write
@@ -567,7 +575,7 @@ def configure(
 __all__ = [
     "COMPOSE_FILENAME",
     "OVERRIDE_FILENAME",
-    "REDPANDA_DOMAIN_PREFIX",
+    "REDPANDA_KAFKA_HOST",
     "REDPANDA_RENDERED_PATH",
     "REDPANDA_TEMPLATE_PATH",
     "REDPANDA_TEMPLATE_TOKEN",

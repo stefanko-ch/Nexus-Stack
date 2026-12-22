@@ -1808,6 +1808,13 @@ def compute_folders(config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
             ),
         )
     )
+
+    def public_address(prefix: str, port: int) -> str | None:
+        """``host:port`` of a TCP port the firewall can open, or None without a domain."""
+        if not env.domain:
+            return None
+        return f"{service_host(prefix, env.domain, env.subdomain_separator)}:{port}"
+
     folders.append(
         FolderSpec(
             "redpanda",
@@ -1815,18 +1822,12 @@ def compute_folders(config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
                 {
                     "REDPANDA_SASL_USERNAME": "nexus-redpanda",
                     "REDPANDA_SASL_PASSWORD": config.redpanda_admin_password,
-                    "REDPANDA_KAFKA_PUBLIC_URL": (
-                        f"redpanda-kafka.{env.domain}:9092" if env.domain else None
+                    "REDPANDA_KAFKA_PUBLIC_URL": public_address("redpanda-kafka", 9092),
+                    "REDPANDA_SCHEMA_REGISTRY_PUBLIC_URL": public_address(
+                        "redpanda-schema-registry", 18081
                     ),
-                    "REDPANDA_SCHEMA_REGISTRY_PUBLIC_URL": (
-                        f"redpanda-schema-registry.{env.domain}:18081" if env.domain else None
-                    ),
-                    "REDPANDA_ADMIN_PUBLIC_URL": (
-                        f"redpanda-admin.{env.domain}:9644" if env.domain else None
-                    ),
-                    "REDPANDA_CONNECT_PUBLIC_URL": (
-                        f"redpanda-connect-api.{env.domain}:4195" if env.domain else None
-                    ),
+                    "REDPANDA_ADMIN_PUBLIC_URL": public_address("redpanda-admin", 9644),
+                    "REDPANDA_CONNECT_PUBLIC_URL": public_address("redpanda-connect-api", 4195),
                 }
             ),
         )
