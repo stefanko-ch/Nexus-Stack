@@ -174,6 +174,17 @@ test('a run that stops halfway is not remembered as a success', async () => {
   assert.equal(world.lastSync().upserted, data.upserted);
 });
 
+test('secrets that change during the run make it partial, not a success', async () => {
+  const world = await setup({ folders: manyFolders(40) });
+  let { data } = await world.post({});
+  world.folders['stack-0'].PASSWORD = 'rotated';
+  while (data.next) ({ data } = await world.post({ next: data.next }));
+  assert.equal(data.status, 'partial');
+  assert.match(data.warnings.join(), /changed in Infisical/);
+  assert.equal((await world.sync()).status, 'success');
+  assert.equal(world.scope.get('stack-0/PASSWORD'), 'rotated');
+});
+
 test('when the scope cannot be listed nothing is deleted and the run is partial', async () => {
   const scope = new Map([['pg/OLD', 'x']]);
   const world = await setup({ folders: { pg: { PASSWORD: 'x' } }, scope, listStatus: 403 });

@@ -61,6 +61,13 @@ export function planDeletions({ existingKeys, desiredKeys, folders, removeFolder
   };
 }
 
+/** A fingerprint of the inventory, to notice that it changed between steps. */
+export async function inventoryDigest(desired) {
+  const lines = desired.map((d) => JSON.stringify([d.scopeKey, d.value])).sort();
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(lines.join('\n')));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0);
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []);
 
@@ -73,7 +80,7 @@ export function readRun(body) {
   const { next } = body;
   if (next === undefined || next === null) {
     return {
-      first: true, phase: 'put', after: null,
+      first: true, phase: 'put', after: null, digest: null,
       upserted: 0, deleted: 0, failed: [], removeFolders: strings(body.removeFolders),
     };
   }
@@ -84,6 +91,7 @@ export function readRun(body) {
     first: false,
     phase: next.phase,
     after: next.after,
+    digest: typeof next.digest === 'string' ? next.digest : null,
     upserted: count(next.upserted),
     deleted: count(next.deleted),
     failed: (Array.isArray(next.failed) ? next.failed : [])

@@ -271,7 +271,7 @@ import Layout from '../layouts/Layout.astro';
         // hoisted at parse time.
         const btn = document.getElementById('btn-sync-databricks');
         if (btn) {
-          btn.disabled = !data.configured;
+          btn.disabled = dbxSyncing || !data.configured;
           btn.title = data.configured ? '' : 'Configure Databricks host and token above first';
         }
       }
@@ -336,6 +336,8 @@ import Layout from '../layouts/Layout.astro';
 
   const dbxBtn = document.getElementById('btn-sync-databricks');
   const dbxLast = document.getElementById('databricks-last-sync');
+  // One sync at a time, whichever button starts it.
+  let dbxSyncing = false;
 
   function formatLastSync(data) {
     // Gate on `status` not `success` — POST returns success:false for any run
@@ -408,6 +410,7 @@ import Layout from '../layouts/Layout.astro';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = 'Remove from Databricks';
+      btn.disabled = dbxSyncing;
       btn.setAttribute('aria-label', 'Remove ' + f.name + ' from Databricks');
       btn.addEventListener('click', function() { syncDatabricks([f.name]); });
       row.append(name, btn);
@@ -423,7 +426,7 @@ import Layout from '../layouts/Layout.astro';
       const ct = cfgRes.headers.get('content-type') || '';
       if (ct.includes('application/json')) {
         const cfg = await cfgRes.json();
-        dbxBtn.disabled = !(cfg.success && cfg.configured);
+        dbxBtn.disabled = dbxSyncing || !(cfg.success && cfg.configured);
         dbxBtn.title = cfg.configured ? '' : 'Configure Databricks host and token above first';
       }
     } catch {
@@ -447,7 +450,8 @@ import Layout from '../layouts/Layout.astro';
   // One sync is several POSTs: each handles as many keys as one Pages
   // Function invocation may, and `next` says where to go on.
   async function syncDatabricks(removeFolders) {
-    if (!dbxBtn) return;
+    if (!dbxBtn || dbxSyncing) return;
+    dbxSyncing = true;
     const originalHTML = dbxBtn.innerHTML;
     dbxBtn.disabled = true;
     document.querySelectorAll('.databricks-held button').forEach(function(b) { b.disabled = true; });
@@ -485,6 +489,7 @@ import Layout from '../layouts/Layout.astro';
     } catch (e) {
       if (typeof showToast === 'function') showToast('The sync was interrupted — click Sync Now to run it again', 'error');
     } finally {
+      dbxSyncing = false;
       dbxBtn.innerHTML = originalHTML;
       document.querySelectorAll('.databricks-held button').forEach(function(b) { b.disabled = false; });
       refreshDatabricksConfig();

@@ -28,7 +28,7 @@ import { fetchWithTimeout } from './_utils/fetch-with-timeout.js';
 import { safeHttpsUrl } from './_utils/url.js';
 import { logApiCall, logError } from './_utils/logger.js';
 import { fetchAllInfisicalSecrets } from './_utils/infisical.js';
-import { planDeletions, readRun, takeStep } from './_utils/databricks-sync-plan.js';
+import { inventoryDigest, planDeletions, readRun, takeStep } from './_utils/databricks-sync-plan.js';
 import { requireAdmin } from './_utils/require-admin.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
 
@@ -214,6 +214,8 @@ export async function onRequestPost(context) {
     }
   }
 
+  const digest = await inventoryDigest(desired);
+
   // 2. Make sure the scope exists
   if (run.first) {
     try {
@@ -253,6 +255,8 @@ export async function onRequestPost(context) {
       next: {
         phase,
         after,
+        // The first step's, to compare with in the last one.
+        digest: run.first ? digest : run.digest,
         upserted: run.upserted,
         deleted: run.deleted,
         failed: run.failed,
@@ -277,6 +281,9 @@ export async function onRequestPost(context) {
 
   // 4. Delete what Infisical no longer has, except whole missing folders
   const warnings = [...(inventory.warnings || [])];
+  if (digest !== run.digest) {
+    warnings.push('Secrets changed in Infisical while the sync ran, so some keys may hold the old value. Click Sync Now again.');
+  }
   let driftCleanupSkipped = false;
   let heldFolders = [];
   try {
