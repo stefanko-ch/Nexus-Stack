@@ -7,7 +7,14 @@
 #   stacks/<name>/lifecycle-probe.sh <action> <token>
 # on `nexus` over ssh for each, and fails if any probe fails or is missing.
 # A probe is safe to repeat (create overwrites, verify only reads), so a
-# dropped connection (ssh exit 255) is retried once (#972).
+# dropped connection (ssh exit 255) is retried after each of the pauses in
+# RETRY_PAUSES_S, 165 s in all: the tunnel has been seen dropping sessions for
+# two and a half minutes after a deploy (#1051). Any other exit status is the
+# probe's own answer and fails at once.
+#
+# A dropped session does not have to end the script on the server, so each
+# probe runs under a lock of its own there. A retry waits for the attempt
+# before it instead of writing the same artefact at the same time.
 #
 # Each probe gets PROBE_TIMEOUT_S (default 600 s, enough for the Spark
 # round trips). A probe that hangs past it fails with exit 124 instead of
@@ -38,6 +45,8 @@ if [ -z "$PROVEN" ]; then
   exit 1
 fi
 
+RETRY_PAUSES_S=(15 30 60 60)
+
 FAILED=0
 PASSED=0
 while IFS= read -r stack; do
@@ -48,21 +57,25 @@ while IFS= read -r stack; do
     continue
   fi
   echo "── $stack: $PROBE_ACTION"
-  attempt=1
+  retries=0
   while :; do
-    timeout "${PROBE_TIMEOUT_S:-600}" ssh -o BatchMode=yes nexus bash -s -- "$PROBE_ACTION" "$PROBE_TOKEN" < "$probe"
+    timeout "${PROBE_TIMEOUT_S:-600}" ssh -o BatchMode=yes nexus flock "/run/lock/nexus-probe-$stack" bash -s -- "$PROBE_ACTION" "$PROBE_TOKEN" < "$probe"
     status=$?
     if [ "$status" -eq 124 ]; then
       echo "   no answer within ${PROBE_TIMEOUT_S:-600}s"
     fi
-    if [ "$status" -ne 255 ] || [ "$attempt" -ge 2 ]; then
+    if [ "$status" -ne 255 ] || [ "$retries" -ge "${#RETRY_PAUSES_S[@]}" ]; then
       break
     fi
-    echo "   ssh dropped (exit 255); retrying once"
-    attempt=$((attempt + 1))
-    sleep 15
+    pause=${RETRY_PAUSES_S[$retries]}
+    retries=$((retries + 1))
+    echo "   ssh dropped (exit 255); retry $retries of ${#RETRY_PAUSES_S[@]} in ${pause}s"
+    sleep "$pause"
   done
   if [ "$status" -eq 0 ]; then
+    if [ "$retries" -gt 0 ]; then
+      echo "   $stack answered on attempt $((retries + 1))"
+    fi
     PASSED=$((PASSED + 1))
   else
     echo "❌ $stack: $PROBE_ACTION failed (exit $status)"
