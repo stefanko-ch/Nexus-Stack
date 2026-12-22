@@ -194,6 +194,12 @@ export async function onRequestPost(context) {
     return jsonResponse({ success: false, ...payload }, 502);
   };
 
+  if (!run.first && run.host !== host) {
+    return fail('Workspace changed during sync',
+      'The Databricks workspace was changed while the sync ran. Click Sync Now to sync the new one.',
+      new Error('workspace changed'));
+  }
+
   // 1. Pull every secret from Infisical via the shared helper
   let inventory;
   try {
@@ -214,7 +220,10 @@ export async function onRequestPost(context) {
     }
   }
 
+  // Compared in every step: a value written in between may be one that
+  // Infisical has taken back by the last step.
   const digest = await inventoryDigest(desired);
+  const changed = run.changed || (!run.first && digest !== run.digest);
 
   // 2. Make sure the scope exists
   if (run.first) {
@@ -255,8 +264,9 @@ export async function onRequestPost(context) {
       next: {
         phase,
         after,
-        // The first step's, to compare with in the last one.
-        digest: run.first ? digest : run.digest,
+        digest,
+        changed,
+        host,
         upserted: run.upserted,
         deleted: run.deleted,
         failed: run.failed,
@@ -281,7 +291,7 @@ export async function onRequestPost(context) {
 
   // 4. Delete what Infisical no longer has, except whole missing folders
   const warnings = [...(inventory.warnings || [])];
-  if (digest !== run.digest) {
+  if (changed) {
     warnings.push('Secrets changed in Infisical while the sync ran, so some keys may hold the old value. Click Sync Now again.');
   }
   let driftCleanupSkipped = false;
@@ -290,7 +300,7 @@ export async function onRequestPost(context) {
     const plan = planDeletions({
       existingKeys: await listScopeKeys(host, token),
       desiredKeys: new Set(desired.map((d) => d.scopeKey)),
-      folders: new Set(inventory.groups.map((g) => g.name)),
+      folders: new Set(inventory.folders),
       removeFolders: new Set(run.removeFolders),
     });
     heldFolders = plan.heldFolders;

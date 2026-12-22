@@ -19,7 +19,7 @@ async function setup({ folders, scope = new Map(), rejectPut = () => false, list
   const { privateKey, jwk, kid } = await makeKeypair();
   const token = await signToken({ privateKey, kid });
   const kv = new Map([['databricks_host', 'https://dbc.example.com'], ['databricks_token', 'dapi']]);
-  const world = { folders, scope, kv, listStatus, infisicalStatus: 200, perStep: [] };
+  const world = { folders, scope, kv, listStatus, infisicalStatus: 200, perStep: [], scopeExists: scope.size > 0 };
   let count = 0;
   const env = {
     ADMIN_EMAIL: 'admin@example.com', ACCESS_TEAM_DOMAIN: 'testteam', ACCESS_AUD: 'test-aud',
@@ -42,7 +42,12 @@ async function setup({ folders, scope = new Map(), rejectPut = () => false, list
       });
     }
     const body = init.body ? JSON.parse(init.body) : null;
-    if (u.pathname.endsWith('/scopes/create')) return json({});
+    if (u.pathname.endsWith('/scopes/create')) {
+      if (world.scopeExists) return json({ error_code: 'RESOURCE_ALREADY_EXISTS' }, 400);
+      world.scopeExists = true;
+      return json({});
+    }
+    if (!world.scopeExists) return json({ error_code: 'RESOURCE_DOES_NOT_EXIST' }, 404);
     if (u.pathname.endsWith('/list')) {
       return world.listStatus === 200
         ? json({ secrets: [...scope.keys()].map((key) => ({ key })) }) : json({}, world.listStatus);
@@ -183,6 +188,36 @@ test('secrets that change during the run make it partial, not a success', async 
   assert.match(data.warnings.join(), /changed in Infisical/);
   assert.equal((await world.sync()).status, 'success');
   assert.equal(world.scope.get('stack-0/PASSWORD'), 'rotated');
+});
+
+test('a change that is taken back during the run is still noticed', async () => {
+  const world = await setup({ folders: manyFolders(60) });
+  let { data } = await world.post({});
+  world.folders['stack-30'].PASSWORD = 'briefly';
+  ({ data } = await world.post({ next: data.next }));
+  world.folders['stack-30'].PASSWORD = 'p30';
+  while (data.next) ({ data } = await world.post({ next: data.next }));
+  assert.equal(data.status, 'partial');
+  assert.match(data.warnings.join(), /changed in Infisical/);
+});
+
+test('changing the workspace during the run stops it', async () => {
+  const world = await setup({ folders: manyFolders(40) });
+  const { data } = await world.post({});
+  world.kv.set('databricks_host', 'https://other.example.com');
+  const { status, data: stopped } = await world.post({ next: data.next });
+  assert.equal(status, 502);
+  assert.match(stopped.message, /workspace was changed/);
+  assert.equal(world.scope.size, 35);
+  assert.equal(world.lastSync().status, 'failure');
+});
+
+test('a folder whose secrets are all empty is not a missing folder', async () => {
+  const world = await setup({ folders: { pg: { PASSWORD: '' } }, scope: new Map([['pg/PASSWORD', 'x']]) });
+  const result = await world.sync();
+  assert.equal(result.status, 'success');
+  assert.deepEqual(result.heldFolders, []);
+  assert.equal(world.scope.size, 0);
 });
 
 test('when the scope cannot be listed nothing is deleted and the run is partial', async () => {

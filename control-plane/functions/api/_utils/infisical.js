@@ -66,6 +66,11 @@ export function groupSecrets(secrets) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Every folder in a listing, also one whose secrets all have empty values. */
+export function folderNames(secrets) {
+  return [...new Set((secrets || []).map((s) => groupNameForPath(s.secretPath)))];
+}
+
 /**
  * Fetch every secret from the Infisical project.
  *
@@ -73,6 +78,7 @@ export function groupSecrets(secrets) {
  * @returns {Promise<{
  *   configured: boolean,
  *   groups: Array<{ name: string, secrets: Array<{ key: string, value: string }> }>,
+ *   folders?: string[],
  *   warnings: string[],
  *   message?: string,
  * }>}
@@ -136,5 +142,5 @@ export async function fetchAllInfisicalSecrets(env) {
   }
 
   const data = await safeJsonParse(res, 'Secrets API');
-  return { configured: true, groups: groupSecrets(data.secrets), warnings: [] };
+  return { configured: true, groups: groupSecrets(data.secrets), folders: folderNames(data.secrets), warnings: [] };
 }

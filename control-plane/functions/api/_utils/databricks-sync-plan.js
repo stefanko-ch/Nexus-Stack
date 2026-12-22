@@ -80,7 +80,7 @@ export function readRun(body) {
   const { next } = body;
   if (next === undefined || next === null) {
     return {
-      first: true, phase: 'put', after: null, digest: null,
+      first: true, phase: 'put', after: null, digest: null, changed: false, host: null,
       upserted: 0, deleted: 0, failed: [], removeFolders: strings(body.removeFolders),
     };
   }
@@ -92,6 +92,8 @@ export function readRun(body) {
     phase: next.phase,
     after: next.after,
     digest: typeof next.digest === 'string' ? next.digest : null,
+    changed: next.changed === true,
+    host: typeof next.host === 'string' ? next.host : null,
     upserted: count(next.upserted),
     deleted: count(next.deleted),
     failed: (Array.isArray(next.failed) ? next.failed : [])

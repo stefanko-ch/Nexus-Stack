@@ -55,7 +55,7 @@ Databricks documents only letters, digits, `-`, `_` and `.` for a secret key. A 
 
 ### Drift cleanup
 
-Each sync run computes the diff between Infisical and the `nexus` scope and **deletes** any scope keys that are no longer present in Infisical. That keeps the scope tidy and — on first run after upgrading from 0.51.x or earlier — removes the legacy flat keys (`grafana_admin_password`, `admin_email`, …) that older versions wrote.
+Each sync run computes the diff between Infisical and the `nexus` scope and **deletes** the scope keys that were removed from a folder in Infisical, and keys without a folder. The keys of a folder that is missing altogether are kept until you remove them, see [When a folder is missing](#when-a-folder-is-missing). That keeps the scope tidy and — on first run after upgrading from 0.51.x or earlier — removes the legacy flat keys (`grafana_admin_password`, `admin_email`, …) that older versions wrote.
 
 > **Do not add your own keys to the `nexus` scope.** A key you add there under a folder that Infisical has, or without a folder, is deleted on the next sync. Store unrelated Databricks-only secrets in a different scope; keep `nexus` reserved for the Infisical mirror.
 
