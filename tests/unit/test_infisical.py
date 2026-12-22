@@ -789,7 +789,8 @@ def test_every_cli_command_that_knows_the_domain_knows_the_separator() -> None:
     with_domain = [c for c in calls if any(k.arg == "domain" for k in c.keywords)]
     assert len(with_domain) >= 5
     for call in with_domain:
-        assert any(k.arg == "subdomain_separator" for k in call.keywords), call.lineno
+        passed = [ast.unparse(k.value) for k in call.keywords if k.arg == "subdomain_separator"]
+        assert passed == ["_subdomain_separator()"], call.lineno
 
 
 def test_cli_infisical_bootstrap_partial_failure_returns_1(
