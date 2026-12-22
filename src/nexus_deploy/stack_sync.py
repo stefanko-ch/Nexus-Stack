@@ -8,6 +8,7 @@ Two pieces of the deploy pipeline live here:
 * Disabled-stack cleanup — server-side bash loop that walks
   ``/opt/docker-server/stacks/*/``, ``docker compose down`` + ``rm -rf``
   any folder NOT in ``$ENABLED_SERVICES``. Idempotent on re-run.
+  A database the teardown backs up is dumped before its stack goes.
 
 Two transports:
 
@@ -39,12 +40,14 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from nexus_deploy import _remote
+from nexus_deploy.s3_persistence import SWITCHED_OFF_DUMPS_DIR, PostgresDumpTarget
+from nexus_deploy.s3_restore import RESTORED_DATABASES_DIR, standard_targets
 
 # Canonical location on the nexus server where every stack's
 # ``docker-compose.yml`` lives. Adjacent stacks are sibling folders
@@ -182,10 +185,31 @@ def _is_safe_name(name: str) -> bool:
     return bool(_SAFE_NAME.match(name))
 
 
+def _render_dump_calls(databases: Iterable[PostgresDumpTarget], marker_dir: str) -> str:
+    """One ``dump_database`` call per database, joined with ``&&``."""
+    calls = [
+        "dump_database "
+        + " ".join(
+            shlex.quote(value)
+            for value in (
+                pg.container,
+                pg.database,
+                pg.user,
+                str(PurePosixPath(marker_dir) / pg.container),
+            )
+        )
+        for pg in databases
+    ]
+    return " &&\n        ".join(calls) or "true"
+
+
 def render_cleanup_script(
     enabled: list[str],
     *,
     stacks_dir: str = _REMOTE_STACKS_DIR,
+    databases: Iterable[PostgresDumpTarget] = (),
+    dumps_dir: str = SWITCHED_OFF_DUMPS_DIR,
+    marker_dir: str = RESTORED_DATABASES_DIR,
 ) -> str:
     """Render the server-side bash that removes disabled stacks.
 
@@ -203,14 +227,50 @@ def render_cleanup_script(
     function is a programming error. The CLI / orchestrator is the
     last line of defence; this module's tests pin the name-validation
     contract via :func:`run_stack_sync`.
+
+    ``databases`` are the ones a teardown backs up. The teardown dumps only
+    a running database, so one whose stack goes away here is dumped first
+    (#931). If that fails, the stack stays as it is and counts as failed.
+    A database without its file in ``marker_dir`` is not dumped: it was
+    never restored on this server, so R2 holds the data and it does not.
     """
     stacks_q = shlex.quote(stacks_dir)
     enabled_blob = shlex.quote("\n".join(enabled))
+    dumps_q = shlex.quote(dumps_dir)
+    dump_calls = _render_dump_calls(databases, marker_dir)
 
     return f"""set -euo pipefail
 
 STACKS_DIR={stacks_q}
 ENABLED_LIST={enabled_blob}
+DUMPS_DIR={dumps_q}
+
+# Dump one database if its container belongs to $stack_dir.
+dump_database() {{
+    local container=$1 database=$2 user=$3 marker=$4 state workdir tmp
+    state=$(docker inspect --type container --format '{{{{.State.Running}}}} {{{{index .Config.Labels "com.docker.compose.project.working_dir"}}}}' "$container" 2>/dev/null) || return 0
+    workdir=${{state#* }}
+    [ "$workdir" -ef "$stack_dir" ] || return 0
+    [ -e "$marker" ] || return 0
+    if [ "${{state%% *}}" != "true" ]; then
+        echo "  ⚠ $container is not running, so $database is not backed up as it is now" >&2
+        return 0
+    fi
+    # Renamed into place only when complete; an older dump stays otherwise.
+    mkdir -p "$DUMPS_DIR" && chmod 700 "$DUMPS_DIR" &&
+        tmp=$(mktemp "$DUMPS_DIR/.$database.XXXXXX") || return 1
+    if docker exec "$container" pg_dump -U "$user" -d "$database" -F c | gzip -9 > "$tmp" &&
+        mv -f "$tmp" "$DUMPS_DIR/$database.dump.gz"; then
+        echo "  Dumped $database for the next backup" >&2
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}}
+
+dump_databases() {{
+    {dump_calls}
+}}
 
 STOPPED=0
 REMOVED=0
@@ -223,6 +283,11 @@ for stack_dir in "$STACKS_DIR"/*/; do
         continue
     fi
     if [ -f "${{stack_dir}}docker-compose.yml" ]; then
+        if ! dump_databases; then
+            echo "  ✗ could not back up the database of $name; leaving the stack running" >&2
+            FAILED=$((FAILED+1))
+            continue
+        fi
         echo "  Stopping $name (disabled)..." >&2
         # Capture compose-down stderr to a tmpfile so a failed down
         # surfaces the underlying error in the deploy log instead of
@@ -390,7 +455,11 @@ def cleanup_disabled_stacks(
     promised exception-to-None coercion).
     """
     safe_enabled = [s for s in enabled if _is_safe_name(s)]
-    script = render_cleanup_script(safe_enabled, stacks_dir=remote_stacks_dir)
+    script = render_cleanup_script(
+        safe_enabled,
+        stacks_dir=remote_stacks_dir,
+        databases=standard_targets()[0],
+    )
     # Detached, so a dropped connection does not fail it (#972). Not
     # retried: a rerun after a drop would find the folders already removed
     # and report failed=0, hiding a `docker compose down` that failed in the

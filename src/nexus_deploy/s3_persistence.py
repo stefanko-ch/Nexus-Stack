@@ -622,6 +622,58 @@ def _render_git_skeleton_repair(local_path: str) -> list[str]:
     ]
 
 
+# On the server's disk: one ``<database>.dump.gz`` per database whose stack
+# was switched off while the server ran, written by ``stack_sync`` before it
+# removes the containers. The next snapshot uploads it.
+SWITCHED_OFF_DUMPS_DIR = "/mnt/nexus-data/.nexus-switched-off"
+
+
+def _carry_dumps_lines() -> list[str]:
+    """Bash that fetches the dumps named in ``$CARRY`` from the snapshot
+    ``latest.txt`` names, into ``$POSTGRES_DIR``.
+
+    A database without a container here cannot be dumped, and leaving it out
+    would drop it from ``latest`` and, three teardowns later, from the bucket
+    (#931). Downloaded rather than copied inside the bucket, so the upload and
+    the verification below treat it like any other dump.
+
+    Not being able to tell what the previous snapshot holds fails the script:
+    the server is destroyed after it, and the new snapshot would silently
+    lack the database.
+    """
+    return [
+        'if [ -n "$CARRY" ]; then',
+        '  echo "→ snapshot: keeping the saved databases of stacks that are switched off"',
+        *(f"  {line}" if line else "" for line in _previous_latest_lines()),
+        '  if [ "$PREVIOUS_KNOWN" -ne 1 ]; then',
+        '    echo "  ✗ could not read which snapshot latest.txt names, so the saved databases of'
+        ' switched-off stacks cannot be kept" >&2',
+        "    exit 1",
+        "  fi",
+        '  PREVIOUS_DUMPS=""',
+        '  if [ -n "$PREVIOUS" ]; then',
+        # The parent first: how a listing of a missing directory ends
+        # depends on the remote, and a snapshot without dumps has none.
+        '    PREVIOUS_TREE=$(rclone lsf "$BUCKET/snapshots/$PREVIOUS/")',
+        '    if grep -qxF "postgres/" <<< "$PREVIOUS_TREE"; then',
+        '      PREVIOUS_DUMPS=$(rclone lsf "$BUCKET/snapshots/$PREVIOUS/postgres/")',
+        "    fi",
+        "  fi",
+        "  for db in $CARRY; do",
+        '    if grep -qxF -- "$db.dump.gz" <<< "$PREVIOUS_DUMPS"; then',
+        '      rclone copyto "$BUCKET/snapshots/$PREVIOUS/postgres/$db.dump.gz" "$POSTGRES_DIR/$db.dump.gz"',
+        # rclone 1.60 can exit 0 without writing the file.
+        '      if [ ! -s "$POSTGRES_DIR/$db.dump.gz" ]; then',
+        '        echo "  ✗ could not fetch the saved dump of $db from $PREVIOUS" >&2',
+        "        exit 1",
+        "      fi",
+        '      echo "  kept $db from $PREVIOUS"',
+        "    fi",
+        "  done",
+        "fi",
+    ]
+
+
 def _previous_latest_lines() -> list[str]:
     """Bash that reads which snapshot ``latest.txt`` names before it is moved.
 
@@ -740,8 +792,9 @@ def render_snapshot_script(
        consistent snapshot internally; the small window between
        dump and stop may lose writes that happened in that gap
        (acceptable for a teardown use case at low traffic).
-       Per-target skip if the container isn't running (``docker
-       inspect --format='{{.State.Running}}'``).
+       A target without a container has its stack switched off: its
+       dump comes from :data:`SWITCHED_OFF_DUMPS_DIR`, or else from the
+       previous snapshot (#931).
        Before the dumps, every ``stop_compose_files`` stack that has
        containers is started again, and each running database is
        given up to 60s to accept connections. A previous attempt
@@ -946,6 +999,7 @@ def render_snapshot_script(
             lines.append("fi")
         lines.append("")
         lines.append('echo "→ snapshot: dumping postgres databases (online)"')
+        lines.append('CARRY=""')
         for pg in pg_targets:
             container = shlex.quote(pg.container)
             db = shlex.quote(pg.database)
@@ -958,16 +1012,26 @@ def render_snapshot_script(
             # a container that exits in between must stop the snapshot,
             # not be skipped as undeployed.
             lines.append(_state_of(container))
+            switched_off = shlex.quote(f"{SWITCHED_OFF_DUMPS_DIR}/{pg.database}.dump.gz")
             lines.append('if [ "$STATE" = "absent" ]; then')
             lines.append(
                 f'  echo "  (skip: no container {pg.container} on this server — stack not deployed)"',
             )
+            lines.append(f"  if [ -s {switched_off} ]; then")
+            lines.append(f"    cp {switched_off} {dump_file}")
+            lines.append(
+                f'    echo "  using the dump of {pg.database} from when it was switched off"'
+            )
+            lines.append("  else")
+            lines.append(f'    CARRY="$CARRY {pg.database}"')
+            lines.append("  fi")
             lines.extend(_refuse_stopped(pg.container))
             lines.append("else")
             lines.append(
                 f"  docker exec {container} pg_dump -U {user} -d {db} -F c | gzip -9 > {dump_file}",
             )
             lines.append("fi")
+        lines.extend(_carry_dumps_lines())
         lines.append("")
 
     if stop_files:
