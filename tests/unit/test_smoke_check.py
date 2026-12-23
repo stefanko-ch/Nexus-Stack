@@ -78,6 +78,30 @@ def test_without_the_port_list_nothing_is_guessed(tmp_path: Path) -> None:
     assert "0 faulty" in out
 
 
+def test_a_silent_database_port_stays_quiet(tmp_path: Path) -> None:
+    """RisingWave waits for more input when it is sent an HTTP request."""
+    out = _classify(tmp_path, "risingwave\t4566\tHUNG\n")
+    assert "listening, non-HTTP protocol (silent)" in out
+    assert "::warning" not in out
+    assert "0 answering HTTP, 0 faulty, 1 with no HTTP" in out
+
+
+def test_a_silent_web_port_is_faulty(tmp_path: Path) -> None:
+    out = _classify(tmp_path, "risingwave\t5691\tHUNG\n")
+    assert "FAIL  risingwave" in out
+    assert "accepted, then silent" in out
+    assert "::warning title=smoke-check: risingwave::" in out
+    assert "0 answering HTTP, 1 faulty, 0 with no HTTP" in out
+
+
+def test_a_silent_port_without_the_port_list_is_not_classified(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("not: [a valid\n")
+    out = _classify(tmp_path, "risingwave\t4566\tHUNG\n", services_yaml=broken)
+    assert "accepted, then silent, not classified" in out
+    assert "0 faulty" in out
+
+
 def test_http_answers_are_still_healthy(tmp_path: Path) -> None:
     out = _classify(tmp_path, "grafana\t3000\t302\nspark\t8088\t200\n")
     assert "2 answering HTTP, 0 faulty" in out

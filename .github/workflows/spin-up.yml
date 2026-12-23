@@ -1330,14 +1330,24 @@ jobs:
                   echo "::warning title=smoke-check: $name::Port $port accepted the connection but answered no HTTP (curl exit $rc), and it is not a declared non-HTTP port. Usually the process inside never bound its port; check the container's logs."
                 fi
                 ;;
-              # Connected, then nothing for the whole timeout. Every non-HTTP
-              # service on this box answers or closes immediately, so a peer
-              # that accepts and goes quiet is anomalous rather than exotic.
-              # Reported as what was observed, without naming a cause.
+              # Connected, then nothing for the whole timeout. A web port that
+              # does this is broken. A port declared to speak another protocol
+              # may just be waiting: RisingWave takes the start of an HTTP
+              # request for the length of a longer message and waits for the
+              # rest. A database that hangs looks the same from here, so this
+              # says only that it is listening.
               HUNG)
-                faulty=$((faulty + 1))
-                printf '  FAIL  %-26s :%-6s accepted, then silent\n' "$name" "$port"
-                echo "::warning title=smoke-check: $name::Port $port accepted the connection and then sent nothing for 4s. Something is listening but not responding."
+                if [ "$NON_HTTP_LIST_OK" -ne 1 ]; then
+                  quiet=$((quiet + 1))
+                  printf '  ??    %-26s :%-6s accepted, then silent, not classified\n' "$name" "$port"
+                elif grep -qFx -- "$port" <<< "$NON_HTTP_PORTS"; then
+                  quiet=$((quiet + 1))
+                  printf '  --    %-26s :%-6s listening, non-HTTP protocol (silent)\n' "$name" "$port"
+                else
+                  faulty=$((faulty + 1))
+                  printf '  FAIL  %-26s :%-6s accepted, then silent\n' "$name" "$port"
+                  echo "::warning title=smoke-check: $name::Port $port accepted the connection and then sent nothing for 4s. Something is listening but not responding."
+                fi
                 ;;
               # Nothing accepted the connection (curl exit 7). The container
               # runs but the process inside never started listening.
