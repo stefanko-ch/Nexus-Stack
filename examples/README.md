@@ -121,7 +121,7 @@ If you genuinely need a system-level scheduled flow (e.g. a periodic data refres
 
 The orchestrator's kestra-secret-sync phase (`src/nexus_deploy/secret_sync.py`) syncs every Infisical secret into Kestra on each spin-up: the values are base64-encoded and written as `SECRET_<NAME>=<base64>` env-var entries into a delimited block in `stacks/kestra/.env` (look for `BEGIN nexus-secret-sync` in the rendered remote script), then Kestra is `--force-recreate`d so its `EnvVarSecretProvider` picks them up at startup. Reference them in flows as `{{ secret('R2_ACCESS_KEY') }}`, `{{ secret('FORGEJO_TOKEN') }}`, etc. Never hardcode credentials in seed files — this directory is public on GitHub.
 
-Don't put a filter on a credential, for example `{{ secret('NAME') | upper }}`. Kestra hides a secret in its logs only while the value is unchanged, see [Secrets in the logs](../docs/stacks/kestra.md#secrets-in-the-logs). The one exception is `replace({"'": "''"})` for an R2 value inside an SQL string. `tests/unit/test_workspace_seeds.py` enforces this.
+Use a credential as it is, with no filter or concatenation, so not `{{ secret('NAME') | upper }}`. Kestra hides a secret in its logs only while the value is unchanged, see [Secrets in the logs](../docs/stacks/kestra.md#secrets-in-the-logs). The one exception is `replace({"'": "''"})` for `R2_ACCESS_KEY` and `R2_SECRET_KEY` inside an SQL string. `tests/unit/test_workspace_seeds.py` enforces this.
 
 ### 3. Idempotent if executed multiple times
 

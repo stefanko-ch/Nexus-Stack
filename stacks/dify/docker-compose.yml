@@ -14,8 +14,8 @@
 # Access: https://dify.YOUR_DOMAIN
 # Credentials: See Infisical (DIFY_USERNAME / DIFY_PASSWORD)
 #
-# Data is stored on persistent Hetzner Cloud Volume
-# at /mnt/nexus-data/dify/ (survives teardown)
+# Data is stored on the server under /mnt/nexus-data/dify/. A teardown copies
+# the database, storage, weaviate and plugins to R2, but not redis.
 # =============================================================================
 
 x-dify-shared: &dify-shared

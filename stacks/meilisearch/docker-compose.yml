@@ -13,7 +13,7 @@
 # a follow-up PR would need to do BOTH steps in
 # src/nexus_deploy/s3_restore.py:
 #   1. Add an RsyncTarget for this path to `standard_targets()` so the
-#      data is included in the R2 snapshot/restore cycle.
+#      data is part of the R2 snapshot/restore cycle.
 #   2. Add this stack's compose file to `_STANDARD_STOP_COMPOSE_FILES`
 #      so the container is stopped BEFORE rsync runs. Meilisearch's
 #      index format is LMDB-style (memory-mapped); snapshotting a

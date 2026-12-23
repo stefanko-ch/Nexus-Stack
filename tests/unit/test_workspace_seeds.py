@@ -139,45 +139,67 @@ def test_kestra_seed_declares_no_schedule_trigger(path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Seeded Kestra flows must not change a credential with a filter (#848)
+# Seeded Kestra flows must use a credential unchanged (#848)
 # ---------------------------------------------------------------------------
 
-#: `{{ secret('NAME') | filter }}`, with the name and everything after the pipe.
-_FILTERED_SECRET = re.compile(
-    r"""\{\{-?\s*secret\(\s*['"](?P<name>\w+)['"]\s*\)\s*\|\s*(?P<filters>.*?)\s*-?\}\}""",
-    re.S,
-)
+#: Every Pebble expression or statement. Those with `secret(` in them are checked.
+_PEBBLE = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+#: The secret as it is, which is the form Kestra hides.
+_PLAIN = re.compile(r"""\{\{-?\s*secret\(\s*(['"])\w+\1\s*\)\s*-?\}\}""")
 #: SQL's own escape for a value inside a string literal. It changes a value only
-#: if that holds an apostrophe. R2 keys are hexadecimal and never do, so it is
-#: allowed for `R2_*` alone.
-_SQL_ESCAPE = """replace({"'": "''"})"""
+#: if that holds an apostrophe, which these two hexadecimal keys never do.
+_SQL_ESCAPED_KEY = re.compile(
+    r"""\{\{\s*secret\('R2_(ACCESS|SECRET)_KEY'\)\s*\|\s*replace\(\{"'": "''"\}\)\s*\}\}"""
+)
 #: Not credentials, so a readable value in a log gives nothing away.
-_NOT_A_CREDENTIAL = {"R2_ENDPOINT", "R2_BUCKET"}
+_NO_CREDENTIAL = re.compile(r"secret\('R2_(ENDPOINT|BUCKET)'\)")
 
 
 def _unmasked_secrets(text: str) -> list[str]:
+    """Expressions that may turn a credential into something Kestra does not hide.
+
+    Lists what is allowed instead of what is not: a filter is only one way to
+    change a value, next to concatenation, grouping and `{% set %}`.
+    """
     return [
-        match["name"]
-        for match in _FILTERED_SECRET.finditer(text)
-        if match["name"] not in _NOT_A_CREDENTIAL
-        and not (match["name"].startswith("R2_") and match["filters"] == _SQL_ESCAPE)
+        expression
+        for expression in _PEBBLE.findall(text)
+        if re.search(r"\bsecret\s*\(", _NO_CREDENTIAL.sub("", expression))
+        and not _PLAIN.fullmatch(expression)
+        and not _SQL_ESCAPED_KEY.fullmatch(expression)
     ]
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    "text",
     [
-        ("{{ secret('R2_SECRET_KEY') }}", []),
-        ("""{{ secret('R2_SECRET_KEY') | replace({"'": "''"}) }}""", []),
-        ("{{ secret('R2_ENDPOINT') | replace({'https://': ''}) }}", []),
-        ("{{ secret('R2_SECRET_KEY') | upper }}", ["R2_SECRET_KEY"]),
-        ('{{secret("TOKEN")|trim}}', ["TOKEN"]),
-        ("""{{ secret('TOKEN') | replace({"'": "''"}) }}""", ["TOKEN"]),
-        ("""{{ secret('TOKEN') | trim | replace({"'": "''"}) }}""", ["TOKEN"]),
+        "{{ secret('R2_SECRET_KEY') }}",
+        '{{secret("TOKEN")}}',
+        "Bearer {{ secret('TOKEN') }} for {{ inputs.name | upper }}",
+        """{{ secret('R2_SECRET_KEY') | replace({"'": "''"}) }}""",
+        "{{ secret('R2_ENDPOINT') | replace({'https://': ''}) }}",
     ],
 )
-def test_filtered_secret_detection(text: str, expected: list[str]) -> None:
-    assert _unmasked_secrets(text) == expected
+def test_a_secret_kestra_hides_is_accepted(text: str) -> None:
+    assert not _unmasked_secrets(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{ secret('R2_SECRET_KEY') | upper }}",
+        '{{secret("TOKEN")|trim}}',
+        """{{ secret('TOKEN') | replace({"'": "''"}) }}""",
+        """{{ secret('R2_DATA_SECRET') | replace({"'": "''"}) }}""",
+        "{{ secret(inputs.name) | upper }}",
+        "{{ (secret('TOKEN')) | upper }}",
+        "{{ 'x' ~ secret('TOKEN') }}",
+        "{{ secret('R2_BUCKET') ~ secret('TOKEN') | upper }}",
+        "{% set token = secret('TOKEN') %}",
+    ],
+)
+def test_a_changed_secret_is_reported(text: str) -> None:
+    assert _unmasked_secrets(text)
 
 
 def _strings(node: object) -> list[str]:
@@ -193,16 +215,16 @@ def _strings(node: object) -> list[str]:
 
 def test_strings_undoes_yaml_quoting() -> None:
     flow = yaml.safe_load('tasks:\n  - sql: "{{secret(\\"TOKEN\\")|trim}}"\n')
-    assert _unmasked_secrets("\n".join(_strings(flow))) == ["TOKEN"]
+    assert _unmasked_secrets("\n".join(_strings(flow))) == ['{{secret("TOKEN")|trim}}']
 
 
 @pytest.mark.parametrize("path", KESTRA_SEEDS, ids=lambda p: p.name)
-def test_kestra_seed_changes_no_credential_with_a_filter(path: Path) -> None:
-    """Kestra masks a secret in its logs by its exact value. A filter that
-    changes the value defeats that, and DuckDB tasks log their whole SQL."""
+def test_kestra_seed_uses_credentials_unchanged(path: Path) -> None:
+    """Kestra masks a secret in its logs by its exact value. Changing
+    the value defeats that, and DuckDB tasks log their whole SQL."""
     flow = yaml.safe_load(path.read_text(encoding="utf-8"))
-    names = [name for text in _strings(flow) for name in _unmasked_secrets(text)]
-    assert not names, (
-        f"{path.relative_to(SEEDS_DIR)} puts a filter on {', '.join(names)}. Kestra "
+    found = [item for text in _strings(flow) for item in _unmasked_secrets(text)]
+    assert not found, (
+        f"{path.relative_to(SEEDS_DIR)} changes a credential: {found}. Kestra "
         f"would no longer hide the value in the execution log."
     )

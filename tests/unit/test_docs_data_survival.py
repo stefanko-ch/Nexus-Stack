@@ -29,10 +29,11 @@ OLD_VOLUME = re.compile(
 )
 #: The promises this test exists for, as the guides worded them.
 PROMISE = re.compile(
-    r"(?<!not )(survives?|persists?)\s+(across\s+|through\s+)?(a\s+)?teardown"
-    r"|(?<!not )included in the (s3|r2)\b",
+    r"(survives?|persists?)\s+(across\s+|through\s+)?(a\s+)?teardown|included in the (s3|r2)\b",
     re.I,
 )
+#: Makes a sentence say the opposite when it stands before the promise.
+NEGATION = re.compile(r"\b(no|not|none|nothing|never|neither|nor)\b|n't\b", re.I)
 
 
 def _sentences(text: str) -> list[str]:
@@ -62,11 +63,16 @@ def _is_backed_up(stack: str) -> bool:
     )
 
 
+def _promises(sentence: str) -> bool:
+    match = PROMISE.search(sentence)
+    return match is not None and not NEGATION.search(sentence[: match.start()])
+
+
 def _wrong_promises(text: str, *, backed_up: bool) -> list[str]:
     found = []
     for sentence in _sentences(text):
         if (OLD_VOLUME.search(sentence) and not re.search(r"\bnot\b", sentence, re.I)) or (
-            not backed_up and PROMISE.search(sentence)
+            not backed_up and _promises(sentence)
         ):
             found.append(sentence.strip())
     return found
@@ -92,6 +98,8 @@ def test_the_old_wordings_are_recognised(sentence: str) -> None:
         "**It does not survive a teardown.** See [What survives a teardown](#x).",
         "It is NOT a persistent Hetzner Volume anymore.",
         "This stack is not included in the R2 backup list.",
+        "The data isn't included in the R2 backup.",
+        "No data survives a teardown.",
     ],
 )
 def test_honest_wordings_pass(sentence: str) -> None:
@@ -111,7 +119,7 @@ TRUE_ANYWAY = {
     # The bucket is outside the server.
     "pg-ducklake": "persists through teardown",
     # What a later change would have to do.
-    "meilisearch": "To make indexes survive teardown + spin-up, a follow-up PR",
+    "meilisearch": "To make indexes survive teardown",
     "langfuse": "Only the objects under `langfuse/` in R2 survive a teardown",
 }
 
@@ -131,3 +139,21 @@ def test_guide_promises_no_survival_it_cannot_keep(guide: Path) -> None:
         f"{guide.name} promises that data survives a teardown, but {stack} is not in "
         f"s3_restore.standard_targets(): {wrong}"
     )
+
+
+@pytest.mark.parametrize(
+    "compose", sorted((ROOT / "stacks").glob("*/docker-compose.yml")), ids=lambda p: p.parent.name
+)
+def test_compose_comments_promise_no_survival_either(compose: Path) -> None:
+    stack = compose.parent.name
+    comments = "\n".join(
+        line.strip().lstrip("#").strip()
+        for line in compose.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("#")
+    )
+    wrong = [
+        sentence
+        for sentence in _wrong_promises(comments, backed_up=_is_backed_up(stack))
+        if TRUE_ANYWAY.get(stack, "\0") not in " ".join(sentence.split())
+    ]
+    assert not wrong, f"stacks/{stack}/docker-compose.yml: {wrong}"
