@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -59,6 +59,14 @@ test('an unparseable body names the line that fails', () => {
   assert.match(output, /first fails at body line 4:/)
   assert.ok(output.includes(`>    4 | ${BAD_LINE}`), output)
   assert.match(output, /Edit the PR description/)
+})
+
+test('the message of #797, which Release Please dropped, is caught', () => {
+  // Title and body exactly as GitHub returns them, not a shortened copy.
+  const fixture = new URL('fixtures/pr-797.json', import.meta.url)
+  const { status, output } = check(JSON.parse(readFileSync(fixture, 'utf8')))
+  assert.equal(status, 1)
+  assert.match(output, /first fails at body line 19:/)
 })
 
 test('an unparseable title is blamed on the title, not on body line 1', () => {

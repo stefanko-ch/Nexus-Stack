@@ -83,19 +83,23 @@ def test_sets_the_version_from_the_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize("version_file", [None, "\n"])
 def test_falls_back_to_the_release_manifest(tmp_path: Path, version_file: str | None) -> None:
     """A stack nobody manages from outside has no `.template-version` (#891)."""
-    out, _ = _run(tmp_path, version_file=version_file, manifest='{\n  ".": "0.93.2"\n}\n')
+    out, calls = _run(tmp_path, version_file=version_file, manifest='{\n  ".": "0.93.2"\n}\n')
     assert "✅ TEMPLATE_VERSION stored (v0.93.2)" in out
+    assert "pages secret put TEMPLATE_VERSION --project-name proj | v0.93.2" in calls
 
 
 def test_the_file_wins_over_the_manifest(tmp_path: Path) -> None:
-    out, _ = _run(tmp_path, version_file="v0.88.1", manifest='{".": "0.93.2"}')
+    out, calls = _run(tmp_path, version_file="v0.88.1", manifest='{".": "0.93.2"}')
     assert "✅ TEMPLATE_VERSION stored (v0.88.1)" in out
+    assert "pages secret put TEMPLATE_VERSION --project-name proj | v0.88.1" in calls
 
 
 @pytest.mark.parametrize("manifest", ["{}", '{".": ""}', "not json"])
 def test_an_unusable_manifest_counts_as_no_version(tmp_path: Path, manifest: str) -> None:
-    out, _ = _run(tmp_path, version_file=None, manifest=manifest)
+    out, calls = _run(tmp_path, version_file=None, manifest=manifest)
     assert "Removed stale TEMPLATE_VERSION secret" in out
+    assert "pages secret delete TEMPLATE_VERSION --project-name proj" in calls
+    assert "secret put" not in calls
 
 
 def test_this_repository_has_a_version() -> None:

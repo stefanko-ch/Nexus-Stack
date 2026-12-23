@@ -297,7 +297,9 @@ edge runtime ([#757](https://github.com/stefanko-ch/Nexus-Stack/issues/757)).
 
 - **Actions** → **Read and write** — dispatch workflows, read run status
 - **Contents** → **Read** — the Control Plane reads `releases/latest` for its
-  version banner
+  version banner when the deployment has not stored a version. Normally it has:
+  setup and spin-up take it from `.template-version` or, without that file, from
+  `.release-please-manifest.json`
 
 Two names are involved and only one of them matters to the code. GitHub's
 **Token name** field is free text — it appears in your token list and nowhere
