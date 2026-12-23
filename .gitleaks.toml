@@ -15,9 +15,14 @@ title = "Nexus-Stack"
 useDefault = true
 
 [[allowlists]]
-description = "Made-up credentials in the tests"
+# Only values that show they are made up, not the whole directory: a Hetzner
+# token has no prefix of its own, so this rule is the one that would catch it.
+# Put `CANARY`, `123456789`, `abcdef` or `a1b2c3d4` into a new test credential.
+description = "Test credentials that are visibly made up, and variable names without a value"
 targetRules = ["generic-api-key"]
+condition = "AND"
 paths = ['''^tests/''']
+regexes = ['''(?i)canary|123456789|abcdef|a1b2c3d4''', '''^[A-Z_]+=$''']
 
 [[allowlists]]
 description = "Host, port and path of a stack's own service: apicurio-db:5432/apicurio"
