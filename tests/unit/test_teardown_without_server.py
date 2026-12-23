@@ -33,7 +33,10 @@ def _run(tmp_path: Path, tofu: str) -> tuple[subprocess.CompletedProcess[str], s
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "tofu"
-    fake.write_text(f"#!/bin/bash\n{tofu}\n")
+    fake.write_text(
+        '#!/bin/bash\n[ "$*" = "state list" ] || { echo "unexpected: $*" >&2; exit 9; }\n'
+        f"{tofu}\n"
+    )
     fake.chmod(0o755)
     output = tmp_path / "output"
     output.touch()
@@ -59,7 +62,7 @@ def test_without_a_server_there_is_nothing_to_back_up(tmp_path: Path, state: str
     result, output = _run(tmp_path, f"echo '{state}'")
     assert result.returncode == 0, result.stderr
     assert output == "present=false\n"
-    assert "already down" in result.stdout
+    assert "backs nothing up" in result.stdout
 
 
 def test_an_unreadable_state_stops_the_teardown(tmp_path: Path) -> None:

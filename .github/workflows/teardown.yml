@@ -311,7 +311,7 @@ jobs:
             echo "✅ The state has a server; its data is backed up before the destroy"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "ℹ️  No server in the OpenTofu state: the stack is already down, nothing to back up"
+            echo "ℹ️  No server in the OpenTofu state, so this teardown destroys none and backs nothing up"
           fi
 
       - name: Snapshot persistent state to R2 (atomic, pre-destroy)
@@ -422,9 +422,9 @@ jobs:
       - name: Confirm teardown
         run: |
           echo ""
-          echo "💤 Infrastructure torn down:"
-          echo "   ✗ Hetzner Cloud server - GONE"
-          echo "   ✗ Cloudflare Tunnel - GONE"
+          echo "💤 Infrastructure torn down, as far as the OpenTofu state knows it:"
+          echo "   ✗ Hetzner Cloud server - not in the state any more"
+          echo "   ✗ Cloudflare Tunnel - not in the state any more"
           echo "   ✓ Control Plane - STILL ACTIVE"
           echo "   ✓ R2 State Bucket - PRESERVED"
           echo ""
