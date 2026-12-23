@@ -173,7 +173,7 @@ ssh nexus "docker logs <service>"  # View container logs
 
 - **Terraform/OpenTofu**: Use 2-space indentation, descriptive resource names with `${local.resource_prefix}` prefix
 - **Bash scripts**: Use `set -e`, include colored output with emoji for user feedback
-- **Docker Compose**: Always use `networks: app-network` (external), include `restart: unless-stopped`
+- **Docker Compose**: Service containers join `app-network` (external) and use `restart: unless-stopped`; a stack's own database, cache or worker stays on its internal network (see "Docker Network")
 - **Comments**: Use section headers with `# =====` separators for major sections
 
 ### Security Principles
@@ -222,7 +222,7 @@ ssh nexus "docker logs <service>"  # View container logs
    ```
 
 4. **When `|| echo` is acceptable:**
-   - Reading optional configuration values: `tofu output -raw optional_value 2>/dev/null || echo ""`
+   - Reading optional configuration values: `tofu output -raw optional_value 2>/dev/null || echo ""` — only where "could not read it" and "not set" may lead to the same thing (see 7)
    - Checking if resources exist: `ssh-keygen -R "$HOST" 2>/dev/null || true`
    - Logging operations that shouldn't break the flow: `echo "..." >> "$LOG_FILE" 2>/dev/null || true`
 
@@ -263,6 +263,36 @@ ssh nexus "docker logs <service>"  # View container logs
      string, `gh secret set` stores an empty secret and exits zero, so the
      step reports success for something nothing downstream can use. Test
      the value, not just the file.
+
+7. **Reading a value is also a status.** This one looks like a default, not like
+   a decision:
+
+   ```bash
+   # BAD - "the lookup failed" becomes "it does not exist"
+   DB_NAME=$(tofu output -raw d1_database_name 2>/dev/null || echo "")
+   if [ -z "$DB_NAME" ]; then
+     echo "skipping"; exit 0
+   fi
+
+   # GOOD - the two cases stay apart
+   if ! DB_NAME=$(tofu output -raw d1_database_name); then
+     echo "❌ Could not read the database name"; exit 1
+   fi
+   ```
+
+   The bad form stood in `teardown.yml` until #1072. What it skipped was the
+   reset that closes the firewall for the next spin-up, on a green run. Look hardest when
+   the empty case *skips a safety step*: there the swallowed error switches the
+   guard off instead of merely misreporting.
+
+   Two ways to keep the bug after removing the `|| echo ""`:
+   - **A pipeline reports only its last command.** GitHub's default shell runs
+     without `pipefail`, and `jq` exits zero on empty input, so
+     `VALUE=$(curl … | jq -r '.thing')` succeeds when `curl` failed. Capture the
+     response first, check it, then parse it and check that too.
+   - **A guard that passes is not a guard that covers.** `has("format_version")`
+     shows that a document is a state file. It says nothing about the shape the
+     next expression reads, which can still fail.
 
 ### Claims must be verifiable — especially in error messages
 
@@ -437,7 +467,7 @@ When adding a new Docker stack, **all locations must be updated**:
 4. **Create the Docker Compose file:**
    - Create `stacks/<stack-name>/docker-compose.yml`
    - Use unique port (verified in step 2)
-   - Include `networks: app-network` (external: true)
+   - Put the service container on `app-network` (external: true), and what only this stack uses on an internal network (see "Docker Network")
    - Add descriptive header comment with service URL
    - **IMPORTANT: Each stack should have its own dedicated resources (database, Redis, etc.)**
      - Do NOT share databases between stacks (e.g., don't use the shared PostgreSQL for new stacks)
@@ -820,12 +850,23 @@ services = {
 ```
 
 ### Docker Network
-All services must join the external `app-network`:
+Every **service** container — the one the tunnel routes to, or that other stacks
+connect to — joins the external `app-network`:
 ```yaml
 networks:
   app-network:
     external: true
 ```
+
+Two kinds of container stay off it, on a network of the stack's own:
+
+- **Those that serve no other stack**: the stack's database, cache, queue, worker
+  or setup container. Nothing outside the stack should reach them, and the backup
+  goes through `docker exec`, not the network. The shared `postgres` stack is
+  the deliberate exception.
+- **Those that must not reach other stacks**: `forgejo-dind` runs untrusted
+  workflow code, so it joins only `forgejo-ci`
+  (`test_forgejo_dind_stays_off_app_network`).
 
 ### Code Examples (`examples/workspace-seeds/`)
 

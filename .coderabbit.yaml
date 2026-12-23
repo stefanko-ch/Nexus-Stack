@@ -106,8 +106,12 @@ reviews:
         - Service accounts MUST use the `nexus-` prefix
           (nexus-postgres, nexus-<service>). Flag `admin`, `postgres`,
           `root` or service-name-alone usage.
-        - Every container gets `restart: unless-stopped` and joins
-          `app-network` (external: true).
+        - Every service container gets `restart: unless-stopped` and
+          joins `app-network` (external: true). Do NOT ask for
+          `app-network` on a container that serves no other stack (its
+          database, cache, queue, worker, setup container) or that must
+          not reach any (`forgejo-dind`): those stay on the stack's own
+          network. A one-shot setup container uses `on-failure` or `no`.
 
         Not in CLAUDE.md, but a direct consequence of the naming rule:
         a credential env var must not carry a guessable default.
@@ -163,6 +167,9 @@ reviews:
         swallowing a real error, and never let the failure indicator be
         a by-product such as an error string that happens to be empty.
         Status and message belong in separate variables.
+        The same goes for reading a value: flag `VALUE=$(... || echo "")`
+        when the empty case decides something, above all when it skips a
+        safety step. "The lookup failed" is not "it does not exist".
         Per CLAUDE.md ("NEVER print secrets to logs"): mask dynamic
         secrets with `::add-mask::` before anything can echo them.
 

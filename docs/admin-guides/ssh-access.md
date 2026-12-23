@@ -180,6 +180,33 @@ Or use the recommended SSH config with `StrictHostKeyChecking no`.
 1. Complete the email OTP authentication in browser
 2. Retry SSH connection immediately after
 
+### "Connection timed out during banner exchange"
+
+```text
+Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+```
+
+**Cause:** your SSH config carries a service token that no longer exists. Every
+teardown deletes the `ssh` token and the next spin-up creates a new one, so a copy on
+a laptop is good until the next teardown. The message does not mention this, and the
+workflows still get through, because they read the current token each time.
+
+**Solution:** use the config from [step 2](#2-configure-ssh). It holds no token and
+signs you in through the browser. If you need the token, replace both values in
+`~/.ssh/config` as described in
+[Service Token](#7-service-token-cicd-access).
+
+If it still hangs without opening a browser, an interrupted sign-in may have left a
+lock file behind:
+
+```bash
+ls ~/.cloudflared/
+```
+
+Delete `ssh.yourdomain.com-<id>-token.lock` if there is no
+`ssh.yourdomain.com-<id>-token` beside it, and connect again.
+
 ### "cloudflared: command not found"
 
 **Cause:** cloudflared not installed.
@@ -208,7 +235,21 @@ Host nexus
   ProxyCommand bash -c 'TUNNEL_SERVICE_TOKEN_ID=YOUR_TOKEN_ID.access TUNNEL_SERVICE_TOKEN_SECRET=YOUR_TOKEN_SECRET cloudflared access ssh --hostname %h'
 ```
 
-Service Token credentials are stored in GitHub Secrets and can be found in the Cloudflare Zero Trust dashboard under **Access** → **Service Auth** → **Service Tokens**.
+The token is in the OpenTofu state and nowhere else you can read it: Cloudflare shows a
+secret only once, when it is created. With `tofu/backend.hcl` and `tofu/.r2-credentials`
+of this stack in place, which `scripts/init-r2-state.sh` writes:
+
+```bash
+cd tofu/stack
+source ../.r2-credentials
+export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+tofu init -backend-config=../backend.hcl
+tofu output -json ssh_service_token
+```
+
+The last command prints the secret, so run it only in your own terminal. A teardown
+deletes the token; after the next spin-up you need the new one.
 
 ---
 
