@@ -435,3 +435,18 @@ variable "enable_forgejo_service_token" {
   type        = bool
   default     = false
 }
+
+# =============================================================================
+# Release gate
+# =============================================================================
+
+variable "storage_area" {
+  description = "Directory of the persistence bucket a new server keeps its backups in, apart from the stack's own. Set by release-gate.yml only."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^([a-z0-9]+(-[a-z0-9]+)*)?$", var.storage_area))
+    error_message = "storage_area must be lowercase letters, digits and dashes."
+  }
+}

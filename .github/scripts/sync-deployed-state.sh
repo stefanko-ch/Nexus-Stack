@@ -546,26 +546,31 @@ fi
 # retired core service keeps the flag in D1. Turning it on would undo
 # Step 2.5, and the next spin-up reading D1 would fail on a name the tfvars
 # generator does not know.
-echo "  Enforcing core = 1 → enabled = 1 invariant..."
-set +e
-CORE_SQL=$(python3 .github/scripts/record-enabled-services.py --core-invariant)
-CORE_SQL_EXIT=$?
-set -e
-if [ $CORE_SQL_EXIT -ne 0 ]; then
-  echo "  ⚠️ Could not read the core services from services.yaml; invariant not enforced" >&2
-elif [ -z "$CORE_SQL" ]; then
-  echo "  ℹ️  services.yaml names no core services; nothing to enforce"
-else
+#
+# Not after a release gate run either (#1049), which leaves the selection as
+# it is; the next normal spin-up does this.
+if [ "${KEEP_SERVICE_SELECTION:-false}" != "true" ]; then
+  echo "  Enforcing core = 1 → enabled = 1 invariant..."
   set +e
-  WRANGLER_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" \
-    --remote --command "$CORE_SQL" 2>&1)
-  WRANGLER_EXIT=$?
+  CORE_SQL=$(python3 .github/scripts/record-enabled-services.py --core-invariant)
+  CORE_SQL_EXIT=$?
   set -e
-  if [ $WRANGLER_EXIT -eq 0 ]; then
-    echo "  ✅ Core-services invariant enforced"
+  if [ $CORE_SQL_EXIT -ne 0 ]; then
+    echo "  ⚠️ Could not read the core services from services.yaml; invariant not enforced" >&2
+  elif [ -z "$CORE_SQL" ]; then
+    echo "  ℹ️  services.yaml names no core services; nothing to enforce"
   else
-    SANITIZED_ERROR=$(sanitize_error "$WRANGLER_OUTPUT")
-    echo "  ⚠️ Core-services invariant UPDATE had issues: ${SANITIZED_ERROR:-(no output)}" >&2
+    set +e
+    WRANGLER_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" \
+      --remote --command "$CORE_SQL" 2>&1)
+    WRANGLER_EXIT=$?
+    set -e
+    if [ $WRANGLER_EXIT -eq 0 ]; then
+      echo "  ✅ Core-services invariant enforced"
+    else
+      SANITIZED_ERROR=$(sanitize_error "$WRANGLER_OUTPUT")
+      echo "  ⚠️ Core-services invariant UPDATE had issues: ${SANITIZED_ERROR:-(no output)}" >&2
+    fi
   fi
 fi
 

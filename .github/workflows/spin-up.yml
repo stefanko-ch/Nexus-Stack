@@ -132,6 +132,7 @@ jobs:
       TF_VAR_domain: ${{ secrets.DOMAIN }}
       TF_VAR_access_emails: ${{ secrets.ACCESS_EMAILS }}
       TF_VAR_infisical_token: ${{ secrets.INFISICAL_TOKEN }}
+      TF_VAR_storage_area: ${{ inputs.storage_area }}
       TF_VAR_dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
       TF_VAR_dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
       TF_VAR_github_owner: ${{ github.repository_owner }}

@@ -1311,8 +1311,8 @@ def snapshot_to_s3(
         )
         return S3SnapshotSkipped(reason="no_endpoint_env")
 
-    # A server that failed before its spin-up claimed the area would
-    # otherwise be backed up, empty, over the stack's own backup.
+    # The server's first boot recorded the area already. Should that have
+    # failed, its state would be backed up over the stack's own backup.
     storage_area = (env if env is not None else os.environ).get(STORAGE_AREA_ENV, "")
     if storage_area:
         claim_storage_area(ssh, storage_area)

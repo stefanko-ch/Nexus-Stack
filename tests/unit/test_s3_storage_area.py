@@ -72,6 +72,7 @@ def test_a_gate_server_can_be_claimed_again_after_its_restore(data: Path) -> Non
     _claim()
     (data / ".nexus-restored").touch()
     _claim()
+    assert _bucket().stdout.splitlines()[-1] == "r2:nexus-test/release-gate"
 
 
 def test_a_normal_spin_up_stops_on_a_server_the_gate_left_behind(data: Path) -> None:
@@ -161,6 +162,17 @@ def test_restore_and_snapshot_enter_the_area_before_they_use_the_bucket() -> Non
         before = script[: script.index(entered)]
         assert "$BUCKET" not in before
         assert before.splitlines()[-1].startswith("BUCKET=")
+
+
+def test_a_new_server_records_its_area_on_its_first_boot() -> None:
+    """Before any deploy step can fail: without the file, a later normal
+    teardown would back the test data up as the stack's own."""
+    root = Path(__file__).resolve().parents[2]
+    tofu = (root / "tofu" / "stack" / "main.tf").read_text()
+    assert f"echo '${{var.storage_area}}' > {s3_persistence.STORAGE_AREA_FILE}" in tofu
+    assert "    set -e${local.record_storage_area}\n" in tofu
+    spin_up = (root / ".github" / "workflows" / "spin-up.yml").read_text()
+    assert "TF_VAR_storage_area: ${{ inputs.storage_area }}" in spin_up
 
 
 def test_no_backup_contains_the_area_file() -> None:

@@ -23,12 +23,15 @@
 #     it is.
 #   - It starts empty, and its backups go to the directory `release-gate/` of
 #     the persistence bucket. The stack's own backup is neither restored nor
-#     replaced. The server remembers which of the two it belongs to once its
-#     deploy has reached the restore step, so a scheduled teardown of a
-#     server this run left behind keeps them apart, and a normal spin-up on
-#     one stops instead of mixing them.
+#     replaced. The server knows from its first boot which of the two it
+#     belongs to, so a scheduled teardown of a server this run left behind
+#     keeps them apart, and a normal spin-up on one stops instead of mixing
+#     them.
 #   - A server that is running when the gate starts is torn down first, as on
 #     any other teardown, so its data is in the stack's own backup.
+#
+# Firewall rules enabled in the Control Plane are switched off, as after any
+# teardown.
 #
 # The stack is down at the end. Its next spin-up restores its own data.
 #

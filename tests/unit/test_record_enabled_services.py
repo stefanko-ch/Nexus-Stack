@@ -249,6 +249,9 @@ def test_a_release_gate_run_leaves_the_selection_alone(tmp_path: Path) -> None:
     assert status == 0, output[-800:]
     assert not [c for c in calls if "SET enabled = CASE" in c]
     assert not [c for c in calls if "UPDATE services SET deployed = enabled" in c]
+    assert not [c for c in calls if "UPDATE services" in c and "enabled = 1" in c], (
+        "a core service that is off in D1 stays off"
+    )
     assert [c for c in calls if "UPDATE firewall_rules SET deployed" in c], "the rest still runs"
 
 
