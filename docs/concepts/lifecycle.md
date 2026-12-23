@@ -117,6 +117,12 @@ before the newest stays. Copy a backup out of the bucket if you need it for long
 when a teardown runs, so a stack that stays torn down keeps what it has. If the deletion
 fails, the teardown carries on and shows a warning; the next one deletes what is left.
 
+The [release test](./stacks.md#what-each-tier-promises) keeps its backups apart from
+these, under `release-gate/snapshots/`, with the same limit of three. A server it
+deployed carries the file `/mnt/nexus-data/.nexus-storage-area`, and every teardown
+of that server follows it. A normal spin-up on such a server stops and asks for a
+teardown first, so nobody's work ends up among the test data.
+
 **A spin-up on a server that is already running restores only what it has not
 restored yet.** A spin-up writes `/mnt/nexus-data/.nexus-restored` after both
 restore phases have finished. A later spin-up that finds the file skips the

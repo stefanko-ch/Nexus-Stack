@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -58,9 +59,10 @@ def test_every_proven_stack_ships_a_lifecycle_probe(name: str) -> None:
 
 def test_the_gate_runs_the_cycle_in_order() -> None:
     jobs = _workflow("release-gate.yml")["jobs"]
-    assert jobs["spin-up-create"]["needs"] == "check"
+    assert jobs["teardown-before"]["needs"] == "check"
+    assert jobs["spin-up-create"]["needs"] == ["check", "teardown-before"]
     assert jobs["teardown-between"]["needs"] == "spin-up-create"
-    assert jobs["spin-up-verify"]["needs"] == "teardown-between"
+    assert jobs["spin-up-verify"]["needs"] == ["check", "teardown-between"]
     assert jobs["spin-up-create"]["with"]["lifecycle_probe"] == "create"
     assert jobs["spin-up-verify"]["with"]["lifecycle_probe"] == "verify"
     assert (
@@ -72,7 +74,16 @@ def test_the_gate_runs_the_cycle_in_order() -> None:
 def test_the_final_teardown_runs_whatever_failed_before() -> None:
     job = _workflow("release-gate.yml")["jobs"]["teardown-final"]
     assert "always()" in job["if"], "a failed probe would otherwise leave a server running"
-    assert set(job["needs"]) == {"check", "spin-up-create", "teardown-between", "spin-up-verify"}
+    assert set(job["needs"]) == {
+        "check",
+        "teardown-before",
+        "spin-up-create",
+        "teardown-between",
+        "spin-up-verify",
+    }
+    assert "needs.teardown-before.result == 'success'" in job["if"], (
+        "a running stack that could not be backed up must not be torn down here"
+    )
     assert job["uses"] == "./.github/workflows/teardown.yml"
 
 
@@ -80,9 +91,64 @@ def test_every_called_lifecycle_workflow_is_told_the_gate_holds_the_lock() -> No
     gate = _workflow("release-gate.yml")
     assert gate["concurrency"]["group"] == "infrastructure"
     called = [j for j in gate["jobs"].values() if "uses" in j]
-    assert len(called) == 4
+    assert len(called) == 5
     for job in called:
         assert job["with"]["caller_holds_infrastructure_lock"] is True, job
+
+
+def test_the_gate_deploys_its_own_stacks_apart_from_the_users_data() -> None:
+    """#1049: the same stacks every time, an empty start, and neither the
+    Control Plane's selection nor the stack's own backup touched."""
+    jobs = _workflow("release-gate.yml")["jobs"]
+    for name in ("spin-up-create", "spin-up-verify"):
+        given = jobs[name]["with"]
+        assert given["enabled_services"] == "${{ needs.check.outputs.services }}"
+        assert given["keep_service_selection"] is True
+        assert given["storage_area"] == "release-gate"
+    assert jobs["spin-up-create"]["with"]["s3_persistence"] == "${{ 'false' }}"
+    assert "s3_persistence" not in jobs["spin-up-verify"]["with"], "verify has to restore"
+
+
+def test_each_teardown_writes_where_its_server_belongs() -> None:
+    jobs = _workflow("release-gate.yml")["jobs"]
+    assert "storage_area" not in jobs["teardown-before"]["with"], "that is the user's server"
+    for name in ("teardown-between", "teardown-final"):
+        assert jobs[name]["with"]["storage_area"] == "release-gate"
+    steps = _workflow("teardown.yml")["jobs"]["teardown"]["steps"]
+    snapshot = next(s for s in steps if s.get("name", "").startswith("Snapshot persistent state"))
+    assert snapshot["env"]["NEXUS_STORAGE_AREA"] == "${{ inputs.storage_area }}"
+
+
+def test_spin_up_passes_the_gate_inputs_on() -> None:
+    steps = _workflow("spin-up.yml")["jobs"]["spin-up"]["steps"]
+    envs = [s.get("env") or {} for s in steps]
+    deploy = next(e for e in envs if "NEXUS_S3_PERSISTENCE" in e and "PERSISTENCE_S3_REGION" in e)
+    assert deploy["NEXUS_STORAGE_AREA"] == "${{ inputs.storage_area }}"
+    sync = next(e for e in envs if "ENABLED_SERVICES_INPUT" in e and "KEEP_SERVICE_SELECTION" in e)
+    assert sync["KEEP_SERVICE_SELECTION"] == "${{ inputs.keep_service_selection }}"
+
+
+def _gate_services(cwd: Path) -> subprocess.CompletedProcess[str]:
+    script = REPO_ROOT / ".github" / "scripts" / "release-gate-services.py"
+    return subprocess.run(
+        [sys.executable, str(script)], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def test_the_gate_deploys_the_core_and_the_proven_stacks() -> None:
+    result = _gate_services(REPO_ROOT)
+    assert result.returncode == 0, result.stderr
+    services = yaml.safe_load((REPO_ROOT / "services.yaml").read_text())["services"]
+    assert result.stdout.strip().split(",") == sorted(
+        n for n, c in services.items() if c.get("core") is True or c.get("tier") == "proven"
+    )
+
+
+def test_the_gate_stops_when_nothing_is_proven(tmp_path: Path) -> None:
+    (tmp_path / "services.yaml").write_text("services:\n  a:\n    core: true\n")
+    result = _gate_services(tmp_path)
+    assert result.returncode == 1
+    assert "names no proven stack" in result.stderr
 
 
 def test_the_gate_refuses_without_the_confirmation() -> None:

@@ -102,6 +102,37 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 # ---------------------------------------------------------------------------
+# Storage area
+# ---------------------------------------------------------------------------
+
+# Names the directory of the bucket this server's snapshots belong to; without
+# the file it is the top of the bucket. The release gate deploys test data and
+# keeps it in an area of its own (#1049). Kept on the server rather than passed
+# to each run, so that whichever teardown removes a gate server, also the
+# scheduled one, cannot write the test data over the stack's own backup.
+# Beside the rsync targets, not inside one, so no snapshot uploads it.
+STORAGE_AREA_FILE = "/mnt/nexus-data/.nexus-storage-area"
+STORAGE_AREA = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+
+
+def storage_area_lines() -> list[str]:
+    """Bash that moves ``$BUCKET`` into the area this server belongs to."""
+    area_file = shlex.quote(STORAGE_AREA_FILE)
+    return [
+        f"if [ -e {area_file} ]; then",
+        f"  STORAGE_AREA=$(cat {area_file})",
+        f"  if ! [[ $STORAGE_AREA =~ {STORAGE_AREA} ]]; then",
+        f'    echo "✗ {STORAGE_AREA_FILE} holds no valid storage area" >&2',
+        "    exit 1",
+        "  fi",
+        '  BUCKET="$BUCKET/$STORAGE_AREA"',
+        '  echo "→ this server keeps its data in the storage area $STORAGE_AREA,'
+        " apart from the stack's own backup\"",
+        "fi",
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Retention
 # ---------------------------------------------------------------------------
 
@@ -829,6 +860,7 @@ def render_snapshot_script(
         f"TIMESTAMP={shlex.quote(timestamp)}",
         f"TEMPLATE_VERSION={shlex.quote(template_version)}",
         f"BUCKET={bucket_url}",
+        *storage_area_lines(),
         f"SNAPSHOT_PREFIX={snapshot_prefix}",
         "WORKDIR=/tmp/nexus-snapshot",
         "POSTGRES_DIR=$WORKDIR/postgres",
@@ -1310,6 +1342,7 @@ def render_restore_script(
         "set -euo pipefail",
         "",
         f"BUCKET={bucket_url}",
+        *storage_area_lines(),
         f"LOCAL_ROOT={shlex.quote(local_root)}",
         "WORKDIR=/tmp/nexus-restore",
         "",

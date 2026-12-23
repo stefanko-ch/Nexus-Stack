@@ -83,6 +83,16 @@ on:
         required: false
         default: ''
         type: string
+      storage_area:
+        description: 'Release gate only (#1049): keep this server''s backups in this directory of the persistence bucket, apart from the stack''s own. The server remembers it, so every teardown of it does the same.'
+        required: false
+        default: ''
+        type: string
+      keep_service_selection:
+        description: 'Release gate only (#1049): deploy enabled_services without recording it in D1 as the stacks the user selected'
+        required: false
+        default: false
+        type: boolean
       caller_holds_infrastructure_lock:
         description: 'Pass true only from a workflow that already holds the infrastructure concurrency group; see the concurrency block.'
         required: false
@@ -674,6 +684,7 @@ jobs:
           # stack by one cycle. Empty everywhere else, so the secret (and
           # its 'true' default) still decides.
           NEXUS_S3_PERSISTENCE: ${{ inputs.s3_persistence || secrets.NEXUS_S3_PERSISTENCE || 'true' }}
+          NEXUS_STORAGE_AREA: ${{ inputs.storage_area }}
           # R2 persistence-bucket coords. ALL derived from already-
           # existing secrets — no new operator-set secret needed:
           #   - endpoint   = https://<CF account>.r2.cloudflarestorage.com
@@ -1380,6 +1391,7 @@ jobs:
           # The list this run deployed, when it was given one. The script
           # records it as `enabled` before copying `enabled` to `deployed`.
           ENABLED_SERVICES_INPUT: ${{ inputs.enabled_services }}
+          KEEP_SERVICE_SELECTION: ${{ inputs.keep_service_selection }}
         run: |
           # Sync deployed = enabled in D1 after successful deployment
           if [ -f .github/scripts/sync-deployed-state.sh ]; then

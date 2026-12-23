@@ -18,6 +18,7 @@
 #   DOMAIN                - Domain for database name derivation
 # Optional:
 #   ENABLED_SERVICES_INPUT - the workflow's `enabled_services` input
+#   KEEP_SERVICE_SELECTION - "true": leave `enabled` and `deployed` alone
 # =============================================================================
 
 set -euo pipefail
@@ -459,40 +460,47 @@ fi
 # An empty input means the run read D1 itself; nothing to record then.
 # An input with no names in it (" , ") is a list, as the tfvars step
 # treats it: that run deployed the core services only, and says so.
-if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
-  echo "  Recording the dispatched service list as enabled..."
-  if ! RECORD_SQL=$(ENABLED_SERVICES="$ENABLED_SERVICES_INPUT" python3 .github/scripts/record-enabled-services.py); then
-    echo "  ❌ The dispatched service list could not be turned into SQL (see above)" >&2
-    exit 1
-  fi
-  if [ -n "$RECORD_SQL" ]; then
-    RECORD_FAILED=0
-    RECORD_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$RECORD_SQL" 2>&1) || RECORD_FAILED=1
-    if [ "$RECORD_FAILED" -ne 0 ]; then
-      SANITIZED_ERROR=$(sanitize_error "$RECORD_OUTPUT")
-      echo "  ❌ Failed to record the dispatched service list in D1" >&2
-      echo "     The stacks are deployed, but the Control Plane will show D1's older selection." >&2
-      echo "  Error: ${SANITIZED_ERROR:-(no output)}" >&2
+#
+# The release gate deploys its own list on a stack that belongs to somebody,
+# and tears it down again (#1049). Neither column may follow it.
+if [ "${KEEP_SERVICE_SELECTION:-false}" = "true" ]; then
+  echo "  ℹ️  Leaving the selected services in D1 as they are, as this run was told to"
+else
+  if [ -n "${ENABLED_SERVICES_INPUT:-}" ]; then
+    echo "  Recording the dispatched service list as enabled..."
+    if ! RECORD_SQL=$(ENABLED_SERVICES="$ENABLED_SERVICES_INPUT" python3 .github/scripts/record-enabled-services.py); then
+      echo "  ❌ The dispatched service list could not be turned into SQL (see above)" >&2
       exit 1
     fi
-    # Only wrangler's exit status was read here, not the rows themselves.
-    echo "  ✅ D1 accepted the update recording the dispatched list (plus core services) as enabled"
+    if [ -n "$RECORD_SQL" ]; then
+      RECORD_FAILED=0
+      RECORD_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$RECORD_SQL" 2>&1) || RECORD_FAILED=1
+      if [ "$RECORD_FAILED" -ne 0 ]; then
+        SANITIZED_ERROR=$(sanitize_error "$RECORD_OUTPUT")
+        echo "  ❌ Failed to record the dispatched service list in D1" >&2
+        echo "     The stacks are deployed, but the Control Plane will show D1's older selection." >&2
+        echo "  Error: ${SANITIZED_ERROR:-(no output)}" >&2
+        exit 1
+      fi
+      # Only wrangler's exit status was read here, not the rows themselves.
+      echo "  ✅ D1 accepted the update recording the dispatched list (plus core services) as enabled"
+    fi
   fi
-fi
 
-# Step 3: Sync deployed state (set deployed = enabled for all)
-echo "  Syncing deployed state..."
-SQL="UPDATE services SET deployed = enabled, updated_at = datetime('now') WHERE deployed != enabled"
+  # Step 3: Sync deployed state (set deployed = enabled for all)
+  echo "  Syncing deployed state..."
+  SQL="UPDATE services SET deployed = enabled, updated_at = datetime('now') WHERE deployed != enabled"
 
-DEPLOYED_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$SQL" 2>&1)
-DEPLOYED_EXIT=$?
+  DEPLOYED_OUTPUT=$(npx wrangler@4.129.0 d1 execute "$D1_DATABASE_NAME" --remote --command "$SQL" 2>&1)
+  DEPLOYED_EXIT=$?
 
-if [ $DEPLOYED_EXIT -eq 0 ]; then
-  echo "  ✅ Services deployed state synced"
-else
-  SANITIZED_ERROR=$(sanitize_error "$DEPLOYED_OUTPUT")
-  echo "  ⚠️ Failed to sync services deployed state (non-critical)" >&2
-  echo "  Error: $SANITIZED_ERROR" >&2
+  if [ $DEPLOYED_EXIT -eq 0 ]; then
+    echo "  ✅ Services deployed state synced"
+  else
+    SANITIZED_ERROR=$(sanitize_error "$DEPLOYED_OUTPUT")
+    echo "  ⚠️ Failed to sync services deployed state (non-critical)" >&2
+    echo "  Error: $SANITIZED_ERROR" >&2
+  fi
 fi
 
 # Step 4: Sync firewall deployed state

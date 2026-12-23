@@ -189,7 +189,9 @@ needs_gnu_userland = pytest.mark.skipif(
 )
 
 
-def _run_sync(tmp_path: Path, enabled_input: str | None) -> tuple[int, list[str], str]:
+def _run_sync(
+    tmp_path: Path, enabled_input: str | None, keep: str | None = None
+) -> tuple[int, list[str], str]:
     import json
 
     import yaml
@@ -227,6 +229,8 @@ def _run_sync(tmp_path: Path, enabled_input: str | None) -> tuple[int, list[str]
     }
     if enabled_input is not None:
         env["ENABLED_SERVICES_INPUT"] = enabled_input
+    if keep is not None:
+        env["KEEP_SERVICE_SELECTION"] = keep
     result = subprocess.run(
         ["bash", ".github/scripts/sync-deployed-state.sh"],
         cwd=work,
@@ -237,6 +241,24 @@ def _run_sync(tmp_path: Path, enabled_input: str | None) -> tuple[int, list[str]
     )
     calls = log.read_text().splitlines() if log.exists() else []
     return result.returncode, calls, result.stdout + result.stderr
+
+
+@needs_gnu_userland
+def test_a_release_gate_run_leaves_the_selection_alone(tmp_path: Path) -> None:
+    status, calls, output = _run_sync(tmp_path, "kestra", keep="true")
+    assert status == 0, output[-800:]
+    assert not [c for c in calls if "SET enabled = CASE" in c]
+    assert not [c for c in calls if "UPDATE services SET deployed = enabled" in c]
+    assert [c for c in calls if "UPDATE firewall_rules SET deployed" in c], "the rest still runs"
+
+
+@needs_gnu_userland
+@pytest.mark.parametrize("keep", ["", "false"])
+def test_every_other_run_records_its_list(tmp_path: Path, keep: str) -> None:
+    status, calls, output = _run_sync(tmp_path, "kestra", keep=keep)
+    assert status == 0, output[-800:]
+    assert [c for c in calls if "SET enabled = CASE" in c]
+    assert [c for c in calls if "UPDATE services SET deployed = enabled" in c]
 
 
 @needs_gnu_userland
