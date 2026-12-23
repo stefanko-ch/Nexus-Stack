@@ -2066,6 +2066,7 @@ jobs:
           # Unset means the panel looks exactly as it always has.
           STACK_LABEL: ${{ vars.STACK_LABEL }}
           STACK_ACCENT: ${{ vars.STACK_ACCENT }}
+          STACK_MESSAGE: ${{ vars.STACK_MESSAGE }}
         run: |
           echo "📦 Deploying Control Plane to Cloudflare Pages..."
 

@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
 ---
 
 <Layout title="Settings" activeNav="settings" narrow={true}>
@@ -81,6 +82,21 @@ import Layout from '../layouts/Layout.astro';
     </div>
   </div>
 
+  <!-- Instance message: shown to the admin only, who alone may change it -->
+  <div class="panel" id="message-panel" hidden>
+    <h2>Message on Every Page</h2>
+    <label class="setting-label" for="message-input">Message</label>
+    <div class="setting-info" id="message-help">
+      Shown to everyone who opens this Control Plane, for example until when the stack is available. Plain text.
+      {defaultMessage && <> Leave it empty to show the message from the <code>STACK_MESSAGE</code> variable.</>}
+    </div>
+    <textarea id="message-input" rows="3" maxlength={MAX_MESSAGE_LENGTH} placeholder={defaultMessage} aria-describedby="message-help message-count"></textarea>
+    <div class="message-actions">
+      <span class="setting-info" id="message-count"></span>
+      <button class="btn-primary" id="btn-save-message" type="button" disabled>Save Message</button>
+    </div>
+  </div>
+
   <!-- Recent Workflows -->
   <div class="panel">
     <h2>Recent Workflows</h2>
@@ -103,6 +119,36 @@ import Layout from '../layouts/Layout.astro';
   }
 
   .silent-banner.visible { display: block; }
+
+  #message-panel[hidden] { display: none; }
+
+  #message-input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  #message-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .message-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.6rem;
+  }
 
   :global(.history-item) {
     display: grid;
@@ -345,6 +391,55 @@ import Layout from '../layouts/Layout.astro';
     }
   }
 
+  async function loadMessageSetting() {
+    const panel = document.getElementById('message-panel');
+    const input = document.getElementById('message-input');
+    const count = document.getElementById('message-count');
+    const save = document.getElementById('btn-save-message');
+    let saved = '';
+
+    function refresh() {
+      count.textContent = input.value.length + ' / ' + input.maxLength;
+      save.disabled = input.value.trim() === saved;
+    }
+
+    try {
+      const response = await fetch(API_URL + '/api/instance-message', { credentials: 'same-origin' });
+      const data = await response.json();
+      if (!data.success || !data.canEdit) return;
+      saved = data.message;
+    } catch (error) {
+      console.error('Failed to load the message:', error);
+      return;
+    }
+
+    input.value = saved;
+    refresh();
+    input.oninput = refresh;
+    save.onclick = async function() {
+      save.disabled = true;
+      try {
+        const response = await fetch(API_URL + '/api/instance-message', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: input.value }),
+        });
+        const data = await response.json();
+        if (data.success) {
+          saved = data.message;
+          showToast(saved ? 'Message saved' : 'Message removed');
+          document.dispatchEvent(new CustomEvent('instance-message:updated', { detail: saved }));
+        } else {
+          showToast(data.error || 'Failed to save the message', 'error');
+        }
+      } catch {
+        showToast('Failed to save the message', 'error');
+      }
+      refresh();
+    };
+    panel.hidden = false;
+  }
+
   async function loadHistory() {
     try {
       const response = await fetch(API_URL + '/api/status', { credentials: 'same-origin' });
@@ -385,5 +480,6 @@ import Layout from '../layouts/Layout.astro';
   fetchInfo();
   loadScheduledTeardownConfig();
   loadEmailSettings();
+  loadMessageSetting();
   loadHistory();
 </script>

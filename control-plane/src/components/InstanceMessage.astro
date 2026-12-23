@@ -1,0 +1,60 @@
+---
+// A message from whoever runs this stack, on every page (#1046).
+//
+// Hidden until /api/instance-message has answered, so that a default which
+// Settings overrides is never shown first and then swapped. If the answer
+// fails, the built-in default is shown: it is the best this page knows.
+//
+// The text only ever goes through Astro's attribute escaping and
+// `textContent`, so markup in it is displayed, not interpreted.
+import { defaultMessage } from '../lib/instance-message';
+---
+
+<div id="instance-message" class="instance-message" role="note" aria-label="Message about this stack" data-default={defaultMessage} hidden></div>
+
+<style>
+  .instance-message {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-left-width: 3px;
+    border-radius: 3px;
+    color: var(--text-primary);
+    padding: 0.6rem 1rem;
+    margin: 0 0 1.5rem 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .instance-message[hidden] { display: none; }
+</style>
+
+<script>
+  const box = document.getElementById('instance-message');
+
+  function show(message: string) {
+    if (!box) return;
+    const text = message || box.dataset.default || '';
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  async function load() {
+    try {
+      const response = await fetch('/api/instance-message', { credentials: 'same-origin' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(`answered ${response.status}`);
+      show(data.message);
+    } catch (error) {
+      console.warn('Could not load the instance message:', error);
+      show('');
+    }
+  }
+  load();
+
+  // Settings dispatches this after saving, so the notice follows at once.
+  document.addEventListener('instance-message:updated', (event) => {
+    show((event as CustomEvent<string>).detail);
+  });
+</script>
