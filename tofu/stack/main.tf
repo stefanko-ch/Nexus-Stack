@@ -14,6 +14,17 @@ locals {
     [for email in split(",", var.user_email) : trimspace(email)],
     [for email in split(",", var.guest_emails) : trimspace(email)]
   )))
+
+  # First-boot lines that tell a release gate server which directory of the
+  # backup bucket is its own (#1049). From the first boot on, so that a
+  # teardown knows it even when the deploy never got as far as recording it.
+  # Empty for every other server. s3_persistence.STORAGE_AREA_FILE names the
+  # same path.
+  record_storage_area = var.storage_area == "" ? "" : join("\n", [
+    "",
+    "mkdir -p /mnt/nexus-data",
+    "echo '${var.storage_area}' > /mnt/nexus-data/.nexus-storage-area",
+  ])
 }
 
 # =============================================================================
@@ -1588,7 +1599,7 @@ resource "hcloud_server" "main" {
   # stronger readiness signal than "cloud-init finished" as well.
   user_data = <<-EOT
     #!/bin/bash
-    set -e
+    set -e${local.record_storage_area}
 
     # Non-interactive apt for everything below. `-y` only answers apt's
     # own yes/no prompts; a package whose debconf question is priority

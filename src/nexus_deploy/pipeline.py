@@ -56,6 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
+from nexus_deploy import s3_persistence as _s3_persistence
 from nexus_deploy import s3_restore as _s3_restore
 from nexus_deploy import setup as _setup
 from nexus_deploy import tfvars as _tfvars
@@ -382,6 +383,17 @@ def run_pipeline(
         # every R2-covered stack back to the last teardown. The marker
         # is written only after BOTH halves below succeed.
         already_restored = _s3_restore.host_already_restored(ssh)
+        storage_area = os.environ.get(_s3_restore.STORAGE_AREA_ENV, "")
+        try:
+            _s3_restore.claim_storage_area(ssh, storage_area)
+        except _s3_persistence.S3PersistenceError as exc:
+            raise PipelineError(str(exc)) from exc
+        if storage_area:
+            sys.stderr.write(
+                f"→ s3: this server keeps its data in the storage area {storage_area!r}\n",
+            )
+            if not _s3_restore.is_enabled():
+                sys.stderr.write("→ s3-restore: switched off for this run, nothing is restored\n")
         s3_fs_result: _s3_restore.S3RestoreSkipped | _s3_restore.S3RestoreApplied | None = None
         if already_restored:
             sys.stderr.write(

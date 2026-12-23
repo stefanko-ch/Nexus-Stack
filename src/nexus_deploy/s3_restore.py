@@ -68,6 +68,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import os
+import re
 import shlex
 import sys
 from collections.abc import Callable
@@ -913,6 +914,10 @@ RESTORED_DATABASES_DIR = "/mnt/nexus-data/.nexus-restored.d"
 _MARKER_PRESENT = "restore-marker: present"
 _MARKER_ABSENT = "restore-marker: absent"
 
+# Set by spin-up.yml's `storage_area` input, for the release gate only.
+STORAGE_AREA_ENV = "NEXUS_STORAGE_AREA"
+_AREA_CLAIMED = "storage-area: claimed"
+
 
 def host_already_restored(ssh: SSHClient) -> bool:
     """Return True iff this server's disk carries :data:`RESTORE_MARKER`.
@@ -937,6 +942,43 @@ def host_already_restored(ssh: SSHClient) -> bool:
         f"could not tell whether {RESTORE_MARKER} exists on the server; "
         f"refusing to restore without knowing. Output: {completed.stdout[:200]!r}",
     )
+
+
+def claim_storage_area(ssh: SSHClient, area: str) -> None:
+    """Make sure this server's data belongs to ``area`` of the bucket.
+
+    ``""`` is the top of the bucket, the stack's own backup. A fresh
+    server is given to ``area``; one that already belongs elsewhere is
+    refused. Either way round, going on would mix the two: work done on a
+    server the release gate left behind would be backed up as test data,
+    and test data would be backed up as the stack's own.
+    """
+    if area and not re.fullmatch(_s3.STORAGE_AREA, area):
+        raise _s3.S3PersistenceError(
+            f"{STORAGE_AREA_ENV} must be lowercase letters, digits and dashes: {area!r}",
+        )
+    area_file = shlex.quote(_s3.STORAGE_AREA_FILE)
+    claim = (
+        f"[ ! -e {shlex.quote(RESTORE_MARKER)} ] || exit 0\n"
+        f"mkdir -p {shlex.quote(str(PurePosixPath(_s3.STORAGE_AREA_FILE).parent))}\n"
+        f"echo {shlex.quote(area)} > {area_file}.new\n"
+        f"mv -f {area_file}.new {area_file}\n"
+    )
+    completed = ssh.run_script(
+        "set -euo pipefail\n"
+        f"if [ -e {area_file} ]; then\n"
+        f'  [ "$(cat {area_file})" != {shlex.quote(area)} ] || echo "{_AREA_CLAIMED}"\n'
+        "  exit 0\n"
+        "fi\n"
+        f"{claim if area else ''}"
+        f'echo "{_AREA_CLAIMED}"\n',
+        check=True,
+    )
+    if _AREA_CLAIMED not in completed.stdout.splitlines():
+        wanted = f"the storage area {area!r}" if area else "the stack's own backup"
+        raise _s3.S3PersistenceError(
+            f"the data on this server does not belong to {wanted}; tear the server down first",
+        )
 
 
 def mark_host_restored(ssh: SSHClient) -> None:
@@ -1268,6 +1310,12 @@ def snapshot_to_s3(
             "Refusing to teardown — fix the credentials or unset the flag.\n",
         )
         return S3SnapshotSkipped(reason="no_endpoint_env")
+
+    # The server's first boot recorded the area already. Should that have
+    # failed, its state would be backed up over the stack's own backup.
+    storage_area = (env if env is not None else os.environ).get(STORAGE_AREA_ENV, "")
+    if storage_area:
+        claim_storage_area(ssh, storage_area)
 
     postgres_targets, rsync_targets = standard_targets()
     factory = timestamp_factory if timestamp_factory is not None else _build_snapshot_timestamp

@@ -141,6 +141,8 @@ def setup_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         # restore runs; tests of the skip path set True.
         "host_already_restored": MagicMock(return_value=False),
         "mark_host_restored": MagicMock(return_value=None),
+        # #1049: a server that belongs to the stack itself.
+        "claim_storage_area": MagicMock(return_value=None),
         # #931: a no-op on anything but a server marked before it.
         "adopt_untracked_databases": MagicMock(return_value=None),
         "mark_all_databases_restored": MagicMock(return_value=None),
@@ -166,6 +168,10 @@ def setup_mocks(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(
         "nexus_deploy.pipeline._s3_restore.mark_host_restored",
         mocks["mark_host_restored"],
+    )
+    monkeypatch.setattr(
+        "nexus_deploy.pipeline._s3_restore.claim_storage_area",
+        mocks["claim_storage_area"],
     )
     monkeypatch.setattr(
         "nexus_deploy.pipeline._s3_restore.adopt_untracked_databases",
@@ -593,6 +599,62 @@ def test_pipeline_runs_restore_then_ensure_data_dirs_then_pg_restore(
         "mark_host_restored",  # only once BOTH halves returned
         "run_all",
     ]
+
+
+def test_a_storage_area_is_claimed_before_anything_is_restored(
+    project_root: Path,
+    fake_tofu_runner: MagicMock,
+    setup_mocks: dict[str, Any],
+    mock_orchestrator: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """#1049: the release gate's server belongs to the gate's directory from
+    the start, and its log says that the run began empty."""
+    from nexus_deploy.s3_restore import S3RestoreSkipped
+
+    order: list[str] = []
+
+    def restore(_ssh: Any, *, phase: str, **_: Any) -> S3RestoreSkipped:
+        order.append(phase)
+        return S3RestoreSkipped(reason="feature_flag_off")
+
+    monkeypatch.setattr("nexus_deploy.pipeline._s3_restore.restore_from_s3", restore)
+    monkeypatch.setattr(
+        "nexus_deploy.pipeline._s3_restore.claim_storage_area",
+        lambda _ssh, area: order.append(f"claim {area}"),
+    )
+    monkeypatch.setenv("NEXUS_S3_PERSISTENCE", "false")
+    monkeypatch.setenv("NEXUS_STORAGE_AREA", "release-gate")
+    run_pipeline(project_root=project_root, options=PipelineOptions(), tofu_runner=fake_tofu_runner)
+    assert order == ["claim release-gate", "filesystem", "postgres"]
+    assert "nothing is restored" in capsys.readouterr().err
+
+    order.clear()
+    monkeypatch.setenv("NEXUS_STORAGE_AREA", "")
+    run_pipeline(project_root=project_root, options=PipelineOptions(), tofu_runner=fake_tofu_runner)
+    assert order == ["claim ", "filesystem", "postgres"]
+
+
+def test_a_server_with_other_data_stops_a_gate_run_before_any_stack_starts(
+    project_root: Path,
+    fake_tofu_runner: MagicMock,
+    setup_mocks: dict[str, Any],
+    mock_orchestrator: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from nexus_deploy.s3_persistence import S3PersistenceError
+
+    def refuse(_ssh: Any, _area: str) -> None:
+        raise S3PersistenceError("tear it down first")
+
+    monkeypatch.setattr("nexus_deploy.pipeline._s3_restore.claim_storage_area", refuse)
+    monkeypatch.setenv("NEXUS_STORAGE_AREA", "release-gate")
+    with pytest.raises(PipelineError, match="tear it down first"):
+        run_pipeline(
+            project_root=project_root, options=PipelineOptions(), tofu_runner=fake_tofu_runner
+        )
+    mock_orchestrator.run_pre_bootstrap.assert_not_called()
 
 
 def test_pipeline_restores_only_untracked_databases_on_an_already_restored_host(

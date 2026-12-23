@@ -16,15 +16,32 @@
 #   4. teardown, whatever happened before (`if: always()`)
 #
 # It runs against the stack this repository deploys (nexus-stack.ch is the
-# test stack), with the stacks enabled there. The proven stacks and marimo
-# (Spark's client) must be among them; a probe whose stack is not running
-# says so and fails.
+# test stack), but every run starts from the same state (#1049):
 #
-# The cycle is a real teardown: the stack is down at the end, and its R2
-# snapshot is the one this run's teardown took, which holds the user's data
-# as on any other teardown.
+#   - It deploys the core and the proven stacks of this ref's services.yaml,
+#     whatever is selected in the Control Plane, and leaves that selection as
+#     it is.
+#   - It starts empty, and its backups go to the directory `release-gate/` of
+#     the persistence bucket. The stack's own backup is neither restored nor
+#     replaced. The server knows from its first boot which of the two it
+#     belongs to, so a scheduled teardown of a server this run left behind
+#     keeps them apart, and a normal spin-up on one stops instead of mixing
+#     them.
+#   - A server that is running when the gate starts is torn down first, as on
+#     any other teardown, so its data is in the stack's own backup. If that
+#     teardown fails, the gate stops there. Services it had already stopped
+#     stay stopped until the teardown is run again.
 #
-# Takes about 30 to 40 minutes. Not yet a required check on the release PR;
+# Do not work in the stack while this runs. Whatever is saved in it goes to
+# the gate's backup and is not there after the next normal spin-up. The
+# Control Plane shows the saved selection meanwhile, not what is running.
+#
+# Firewall rules enabled in the Control Plane are switched off, as after any
+# teardown.
+#
+# The stack is down at the end. Its next spin-up restores its own data.
+#
+# Takes about 70 minutes. Not yet a required check on the release PR;
 # that is the last step of #712, once a few runs have shown it is reliable.
 # =============================================================================
 
@@ -34,7 +51,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "TEARDOWN": this run tears the stack down twice and leaves it down'
+        description: 'Type "TEARDOWN": this run tears the stack down and leaves it down'
         required: true
         type: string
 
@@ -52,25 +69,55 @@ jobs:
   check:
     name: Check the confirmation
     runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.services.outputs.list }}
     steps:
       - name: Refuse without TEARDOWN
         env:
           CONFIRM: ${{ inputs.confirm }}
         run: |
           if [ "$CONFIRM" != "TEARDOWN" ]; then
-            echo "❌ Type TEARDOWN to confirm: this run tears the stack down twice"
+            echo "❌ Type TEARDOWN to confirm: this run tears the stack down"
             exit 1
           fi
           echo "✅ Confirmed; probe token: gate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
+        with:
+          version: "0.11.7"
+
+      - name: List the stacks this run deploys
+        id: services
+        run: |
+          LIST=$(uv run --frozen --no-dev python .github/scripts/release-gate-services.py)
+          echo "📋 This run deploys: $LIST"
+          echo "list=$LIST" >> "$GITHUB_OUTPUT"
+
+  teardown-before:
+    name: Teardown of a running stack
+    needs: check
+    uses: ./.github/workflows/teardown.yml
+    secrets: inherit
+    with:
+      confirm: TEARDOWN
+      caller_holds_infrastructure_lock: true
+
   spin-up-create:
     name: Spin up, create artefacts
-    needs: check
+    needs: [check, teardown-before]
     uses: ./.github/workflows/spin-up.yml
     secrets: inherit
     with:
       caller_holds_infrastructure_lock: true
       silent_mode: true
+      enabled_services: ${{ needs.check.outputs.services }}
+      keep_service_selection: true
+      storage_area: release-gate
+      # Empty, also when an earlier gate run left backups in its directory.
+      s3_persistence: ${{ 'false' }}
       lifecycle_probe: create
       lifecycle_token: gate-${{ github.run_id }}-${{ github.run_attempt }}
 
@@ -81,28 +128,33 @@ jobs:
     secrets: inherit
     with:
       confirm: TEARDOWN
+      storage_area: release-gate
       caller_holds_infrastructure_lock: true
 
   spin-up-verify:
     name: Spin up, verify artefacts
-    needs: teardown-between
+    needs: [check, teardown-between]
     uses: ./.github/workflows/spin-up.yml
     secrets: inherit
     with:
       caller_holds_infrastructure_lock: true
       silent_mode: true
+      enabled_services: ${{ needs.check.outputs.services }}
+      keep_service_selection: true
+      storage_area: release-gate
       lifecycle_probe: verify
       lifecycle_token: gate-${{ github.run_id }}-${{ github.run_attempt }}
 
   # Always, so a failed probe or spin-up does not leave a server running.
-  # Skipped only when the run never got past the confirmation, since then
-  # nothing was started.
+  # Skipped only when nothing was started yet: the confirmation was missing,
+  # or a stack running before could not be backed up and was left as it is.
   teardown-final:
     name: Teardown at the end
-    needs: [check, spin-up-create, teardown-between, spin-up-verify]
-    if: always() && needs.check.result == 'success'
+    needs: [check, teardown-before, spin-up-create, teardown-between, spin-up-verify]
+    if: always() && needs.teardown-before.result == 'success'
     uses: ./.github/workflows/teardown.yml
     secrets: inherit
     with:
       confirm: TEARDOWN
+      storage_area: release-gate
       caller_holds_infrastructure_lock: true

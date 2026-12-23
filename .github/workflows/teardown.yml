@@ -20,6 +20,11 @@ on:
         required: false
         default: false
         type: boolean
+      storage_area:
+        description: 'Release gate only (#1049): the directory of the persistence bucket this server belongs to; see spin-up.yml.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -301,6 +306,7 @@ jobs:
           # data loss. The `|| 'true'` fallback closes that footgun;
           # set the secret explicitly to anything else to bypass.
           NEXUS_S3_PERSISTENCE: ${{ secrets.NEXUS_S3_PERSISTENCE || 'true' }}
+          NEXUS_STORAGE_AREA: ${{ inputs.storage_area }}
           # R2 persistence-bucket coords — derived from already-
           # existing secrets (see spin-up.yml for the same wiring +
           # rationale). No new operator-set secret needed.
