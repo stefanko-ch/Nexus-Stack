@@ -3751,6 +3751,8 @@ def test_postgrest_role_can_only_read(tmp_path: Path) -> None:
     assert sorted(grants) == ["SELECT", "SELECT", "USAGE"]
     assert "CREATE ROLE web_anon NOLOGIN;" in sql
     assert sql.index("BEGIN;") < sql.index("CREATE ROLE") < sql.index("COMMIT;")
+    # A lock held by someone else must not block the deploy.
+    assert sql.index("BEGIN;") < sql.index("SET LOCAL lock_timeout") < sql.index("CREATE ROLE")
 
 
 def test_postgrest_marker_is_not_one_of_the_rights(tmp_path: Path) -> None:

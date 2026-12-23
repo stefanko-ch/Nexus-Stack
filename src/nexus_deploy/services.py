@@ -1816,7 +1816,8 @@ def render_postgrest_hook(config: NexusConfig, env: BootstrapEnv) -> str:
     operator set them. The marker is a comment on the role with the OID of the
     database: a restore recreates the database under a new OID, and a dump
     contains no comments on roles. The rights themselves cannot be the marker,
-    because an operator may revoke them all. Everything is one transaction.
+    because an operator may revoke them all. Everything is one transaction,
+    which gives up after 30s if someone else holds a lock on a table.
 
     ``NOTIFY pgrst`` makes a PostgREST that started before the restore read
     the restored tables.
@@ -1842,6 +1843,7 @@ postgrest_hook() {
     if ! OUT=$(docker exec -i postgres psql -U nexus-postgres -d postgres \
             -X -q -v ON_ERROR_STOP=1 2>&1 <<'SQL'
 BEGIN;
+SET LOCAL lock_timeout = '30s';
 SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'web_anon') AS no_role \gset
 \if :no_role
 CREATE ROLE web_anon NOLOGIN;

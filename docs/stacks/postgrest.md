@@ -6,7 +6,7 @@ title: "PostgREST"
 
 # PostgREST — Auto-generated REST API for any Postgres schema
 
-> **Every table in `public` is readable.** Whoever gets past Cloudflare Access, and every container on `app-network`, can read all tables in the `public` schema of the shared `postgres` stack through this API. They cannot change a table. [What a request without a token may do](#what-a-request-without-a-token-may-do) shows how to allow writes or keep a table private.
+> **Tables in `public` are readable.** Whoever gets past Cloudflare Access, and every container on `app-network`, can read the tables in the `public` schema of the shared `postgres` stack through this API. They cannot change a table. [What a request without a token may do](#what-a-request-without-a-token-may-do) shows how to allow writes or keep a table private.
 
 PostgREST turns any Postgres database into a fully-featured REST API by introspecting its schema. Tables, views, and stored functions become endpoints with built-in filtering, ordering, pagination, embedded resources, and content negotiation (JSON, CSV). Zero schema definitions on the PostgREST side — the API surface **is** the database surface.
 
@@ -92,14 +92,19 @@ GRANT INSERT, UPDATE, DELETE ON public.my_table TO web_anon;
 GRANT USAGE ON SEQUENCE public.my_table_id_seq TO web_anon;
 ```
 
-**Keep a table private.** Put it into another schema. PostgREST only serves the schemas in `PGRST_DB_SCHEMAS`, which is `public`, and `web_anon` has no rights in others:
+**Keep a table private.** Put it into another schema and take the read right away. PostgREST only serves the schemas in `PGRST_DB_SCHEMAS`, which is `public`:
 
 ```sql
 CREATE SCHEMA private;
 ALTER TABLE public.my_table SET SCHEMA private;
+REVOKE SELECT ON private.my_table FROM web_anon;
 ```
 
+A view in `public` that reads such a table still shows its rows, because a view reads with the rights of its owner. Move the view too, or create it `WITH (security_invoker = true)`.
+
 `REVOKE SELECT ON public.my_table FROM web_anon` also works, but only until the next teardown.
+
+**Tables that stay unreadable.** A table with row-level security returns no rows until it has a policy for `web_anon`. A table that a role other than `nexus-postgres` creates needs its own `GRANT SELECT`.
 
 **Functions are open to everyone.** Postgres lets every role call a new function, and PostgREST serves it at `/rpc/<name>`. It normally runs with the rights of `web_anon`, so it can only read too. One declared `SECURITY DEFINER` runs with the rights of its owner, usually `nexus-postgres`, and can change anything. Restrict such a function:
 
