@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.94.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.2...v0.94.0) (2026-12-23)
+
+
+### 🚀 Features
+
+* **ci:** Give the release gate its own stacks and its own backups ([#1069](https://github.com/stefanko-ch/Nexus-Stack/issues/1069)) ([a209722](https://github.com/stefanko-ch/Nexus-Stack/commit/a2097225802fb70b94911f379f1d24d3cd6a00fd))
+
+
+### 🐛 Bug Fixes
+
+* **ci:** Let a teardown pass when the stack is already down ([#1071](https://github.com/stefanko-ch/Nexus-Stack/issues/1071)) ([ed45825](https://github.com/stefanko-ch/Nexus-Stack/commit/ed458256815d783f777f4a4c4f61643c472684f1))
+* **ci:** Never skip the firewall reset at the end of a teardown ([#1072](https://github.com/stefanko-ch/Nexus-Stack/issues/1072)) ([5a9a07c](https://github.com/stefanko-ch/Nexus-Stack/commit/5a9a07c430ae3ab9991cde43393121ec16d4f58b))
+* **ci:** Stop reporting a silent database port as faulty after a spin-up ([#1077](https://github.com/stefanko-ch/Nexus-Stack/issues/1077)) ([49b6b53](https://github.com/stefanko-ch/Nexus-Stack/commit/49b6b53bb77264018f2d3194119032d8eba1ac66))
+* Close small gaps in setup messages, the run link and secret scanning ([#1074](https://github.com/stefanko-ch/Nexus-Stack/issues/1074)) ([7f7e53b](https://github.com/stefanko-ch/Nexus-Stack/commit/7f7e53bc092f7899cbfa7cc63ec01aae5fe75882))
+* **control-plane:** Finish the Databricks sync in steps and keep missing folders ([#1067](https://github.com/stefanko-ch/Nexus-Stack/issues/1067)) ([298a013](https://github.com/stefanko-ch/Nexus-Stack/commit/298a0132e8c5231bfa649c458dcf39fedcf1aea5))
+* **deploy:** Keep the saved database of a stack that is switched off ([#1068](https://github.com/stefanko-ch/Nexus-Stack/issues/1068)) ([1cc99f0](https://github.com/stefanko-ch/Nexus-Stack/commit/1cc99f0f77bcba6dcb2a972be4f16adad70b3ee0))
+* **deploy:** Survive a dropped SSH session in the Infisical steps and the gate probes ([#1064](https://github.com/stefanko-ch/Nexus-Stack/issues/1064)) ([e968cc0](https://github.com/stefanko-ch/Nexus-Stack/commit/e968cc0e04d1817d4d32df39db0c6b8a26ed0f3a))
+* **stacks:** Let PostgREST requests without a token only read ([#1075](https://github.com/stefanko-ch/Nexus-Stack/issues/1075)) ([a66bf4b](https://github.com/stefanko-ch/Nexus-Stack/commit/a66bf4ba895981e54745f1d28f63cec34b2c63fb))
+* **stacks:** Repair ten health checks, and start Woodpecker's agent and Debezium ([#1076](https://github.com/stefanko-ch/Nexus-Stack/issues/1076)) ([35f4b2a](https://github.com/stefanko-ch/Nexus-Stack/commit/35f4b2abd0540cb2da63292b57572bc10c5fdf02))
+* **stacks:** Use the stack's subdomain separator in the Redpanda addresses ([#1066](https://github.com/stefanko-ch/Nexus-Stack/issues/1066)) ([28e5515](https://github.com/stefanko-ch/Nexus-Stack/commit/28e55158e6c6511973959a67be045190871b8416))
+* **tofu:** Explain the Access service token limit when an apply hits it ([#1070](https://github.com/stefanko-ch/Nexus-Stack/issues/1070)) ([f8ca087](https://github.com/stefanko-ch/Nexus-Stack/commit/f8ca0873f42c3e9a38f8b27c8e6ea8134c6f48b9))
+
+
+### 📚 Documentation
+
+* Correct the network rule and explain two misleading Access failures ([#1073](https://github.com/stefanko-ch/Nexus-Stack/issues/1073)) ([2c7ffae](https://github.com/stefanko-ch/Nexus-Stack/commit/2c7ffaee10467f2058cfe3caa0b6aae8de50a12a))
+
 ## [0.93.2](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.1...v0.93.2) (2026-12-21)
 
 
