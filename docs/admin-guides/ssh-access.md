@@ -197,15 +197,10 @@ signs you in through the browser. If you need the token, replace both values in
 `~/.ssh/config` as described in
 [Service Token](#7-service-token-cicd-access).
 
-If it still hangs without opening a browser, an interrupted sign-in may have left a
-lock file behind:
-
-```bash
-ls ~/.cloudflared/
-```
-
-Delete `ssh.yourdomain.com-<id>-token.lock` if there is no
-`ssh.yourdomain.com-<id>-token` beside it, and connect again.
+If it still hangs without opening a browser, another `cloudflared` may be waiting for a
+sign-in and holding the lock file in `~/.cloudflared/`. Finish that sign-in or stop that
+process. A lock whose process is gone is removed by `cloudflared` itself (checked in
+2026.12.0), so update an old version instead of deleting the file by hand.
 
 ### "cloudflared: command not found"
 

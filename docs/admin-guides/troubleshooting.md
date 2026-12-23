@@ -453,28 +453,28 @@ with nothing in any log saying why.
 Forgejo API redirected (302) on GET /repos/… — refusing to follow.
 ```
 
-It looks like a wrong address, but it usually is a failed sign-in. When a request carries a
-service token that is wrong, deleted or missing, Access answers with a redirect to
-its login page, `https://<team>.cloudflareaccess.com/…`, not with a `401`. A client that
-follows the redirect gets the HTML of that page and may report a parse error instead.
+It looks like a wrong address, but it usually is a failed sign-in. When a request carries
+no valid service token, Access answers with a redirect to its login page,
+`https://<team>.cloudflareaccess.com/…`, not with a `401`. A client that follows the
+redirect gets the HTML of that page and may report a parse error instead.
 
-**Check:** look at the `Location` header. If it names `cloudflareaccess.com`, the request
-never reached the service:
-
-```bash
-curl -sI https://forgejo.yourdomain.com/api/v1/version | grep -i '^location'
-```
+**Check:** look at the `Location` header of the response the caller got. If it names
+`cloudflareaccess.com`, the request never reached the service. A request of your own only
+shows something if it sends the same `CF-Access-Client-Id` and `CF-Access-Client-Secret`
+headers: without them, Access always redirects.
 
 **Fix:** compare the client id the caller sends with the tokens under *Zero Trust → Access
 controls → Service credentials*, and check that the application has a *Service Auth*
 policy naming that token. A teardown deletes the `ssh` and `infisical` tokens and the next
 spin-up creates new ones; only the Forgejo token is kept.
 
-Cloudflare can answer with an error code instead, but Nexus-Stack does not switch that on.
-Its [strict service token authentication](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
-returns `401` or `403` to a request with token headers, for every application in the
-account. The OpenTofu provider has `service_auth_401_redirect` for a single application, and its
-documentation does not say what a browser then gets where an email policy exists as well.
+**In newer Cloudflare accounts you see `401` or `403` instead**, with the same causes. That
+is Cloudflare's
+[strict service token authentication](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/#strict-service-token-authentication),
+a setting for the whole account that Nexus-Stack does not touch. It is always on in Zero
+Trust organizations created since 5 October 2026. In older ones you can turn it on under
+*Zero Trust → Access controls → Access settings*. It applies only to requests that send
+service token headers, and for those it ignores the email policies.
 
 ## The Cloudflare account is out of Access service tokens
 
