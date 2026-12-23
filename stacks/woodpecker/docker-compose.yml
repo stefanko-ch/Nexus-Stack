@@ -14,7 +14,7 @@
 
 services:
   woodpecker-server:
-    image: ${IMAGE_WOODPECKER:-woodpeckerci/woodpecker-server:v3.13.0}
+    image: ${IMAGE_WOODPECKER:-woodpeckerci/woodpecker-server:v3.13.0-alpine}
     container_name: woodpecker-server
     restart: unless-stopped
     environment:
@@ -38,7 +38,9 @@ services:
         limits:
           memory: 1g
     healthcheck:
-      test: ["CMD", "/bin/woodpecker-server", "ping"]
+      # Needs the -alpine image: the default one has no wget, and its own
+      # `woodpecker-server ping` exits 0 even when nothing answers.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3

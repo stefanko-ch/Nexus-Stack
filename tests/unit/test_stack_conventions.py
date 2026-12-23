@@ -3513,7 +3513,7 @@ def test_starrocks_start_script_handles_the_first_start() -> None:
         ("seaweedfs", "seaweedfs", {"curl"}),
         ("uptime-kuma", "uptime-kuma", {"wget"}),
         ("wetty", "wetty", {"curl"}),
-        ("woodpecker", "woodpecker-server", {"CMD-SHELL", "sh", "wget", "curl"}),
+        ("woodpecker", "woodpecker-server", {"curl"}),
     ],
 )
 def test_healthcheck_calls_nothing_the_image_lacks(
@@ -3524,6 +3524,16 @@ def test_healthcheck_calls_nothing_the_image_lacks(
     compose = yaml.safe_load((STACKS_DIR / stack / "docker-compose.yml").read_text())
     test = compose["services"][service]["healthcheck"]["test"]
     assert not missing & set(re.findall(r"[\w-]+", " ".join(test)))
+
+
+def test_woodpecker_server_can_fail_its_healthcheck() -> None:
+    """The default image has no shell and no wget, and its own `ping` exits 0
+    when nothing answers. Only the -alpine image can run a real check."""
+    server = yaml.safe_load((STACKS_DIR / "woodpecker" / "docker-compose.yml").read_text())[
+        "services"
+    ]["woodpecker-server"]
+    assert server["image"].endswith("-alpine}")
+    assert server["healthcheck"]["test"][:2] == ["CMD", "wget"]
 
 
 def test_debezium_heap_fits_its_container() -> None:

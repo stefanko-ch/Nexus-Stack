@@ -211,7 +211,7 @@ The catalogue on this page is generated from `services.yaml`, so it lists what t
 |-------|------------|------|-------|
 | [Forgejo Runner](./forgejo-runner.md) | Actions CI runner for the Forgejo stack. Runs workflows on your own server. | best-effort | `data.forgejo.org/forgejo/runner:13.0.0` |
 | [Gitea](./gitea.md) | Self-hosted Git service with pull requests, code review, and CI/CD. | best-effort | `gitea/gitea:1.23` |
-| [Woodpecker CI](./woodpecker-ci.md) | Lightweight Docker-native CI/CD engine with pipeline-as-code. | best-effort | `woodpeckerci/woodpecker-server:v3.13.0` |
+| [Woodpecker CI](./woodpecker-ci.md) | Lightweight Docker-native CI/CD engine with pipeline-as-code. | best-effort | `woodpeckerci/woodpecker-server:v3.13.0-alpine` |
 
 ## Low-Code Platforms
 
