@@ -50,7 +50,7 @@ All data is stored on the server under `/mnt/nexus-data/dify/`:
 | `weaviate/` | Vector embeddings for RAG pipelines |
 | `plugins/` | Installed Dify plugins |
 
-A teardown saves the database, `storage/`, `weaviate/` and `plugins/` to R2, and the next spin-up restores them. `redis/` is not saved. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+With the backup switched on, which is the default, a teardown saves the database, `storage/`, `weaviate/` and `plugins/` to R2, and the next spin-up restores them. `redis/` is not saved. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
 
 ### Credentials
 

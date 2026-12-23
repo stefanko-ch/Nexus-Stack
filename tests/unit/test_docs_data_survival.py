@@ -30,7 +30,7 @@ OLD_VOLUME = re.compile(
 #: The promises this test exists for, as the guides worded them.
 PROMISE = re.compile(
     r"(?<!not )(survives?|persists?)\s+(across\s+|through\s+)?(a\s+)?teardown"
-    r"|included in the (s3|r2)\b",
+    r"|(?<!not )included in the (s3|r2)\b",
     re.I,
 )
 
@@ -91,6 +91,7 @@ def test_the_old_wordings_are_recognised(sentence: str) -> None:
     [
         "**It does not survive a teardown.** See [What survives a teardown](#x).",
         "It is NOT a persistent Hetzner Volume anymore.",
+        "This stack is not included in the R2 backup list.",
     ],
 )
 def test_honest_wordings_pass(sentence: str) -> None:

@@ -31,7 +31,7 @@ The stack includes:
 
 ### Configuration
 
-Meltano uses PostgreSQL for metadata storage. All project data (pipelines, schedules, logs) is stored in the `meltano-data` volume. **It does not survive a teardown.** Meltano is not in the R2 backup list, so keep the project in Git. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+Meltano uses PostgreSQL for metadata storage. All project data (pipelines, schedules, logs) is stored in the `meltano-data` volume. **It does not survive a teardown.** Meltano is not in the R2 backup list, so keep the project in Git. The state of incremental loads is in the database and is lost too, so the next run can load everything again. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
 
 ### Getting Started
 

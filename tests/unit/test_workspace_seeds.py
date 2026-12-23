@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 SEEDS_DIR = Path(__file__).resolve().parents[2] / "examples" / "workspace-seeds"
 # rglob, not glob: the seeder itself walks recursively (seeder.py:170,
@@ -147,7 +148,8 @@ _FILTERED_SECRET = re.compile(
     re.S,
 )
 #: SQL's own escape for a value inside a string literal. It changes a value only
-#: if that holds an apostrophe, which R2 keys (hexadecimal) never do.
+#: if that holds an apostrophe. R2 keys are hexadecimal and never do, so it is
+#: allowed for `R2_*` alone.
 _SQL_ESCAPE = """replace({"'": "''"})"""
 #: Not credentials, so a readable value in a log gives nothing away.
 _NOT_A_CREDENTIAL = {"R2_ENDPOINT", "R2_BUCKET"}
@@ -157,7 +159,8 @@ def _unmasked_secrets(text: str) -> list[str]:
     return [
         match["name"]
         for match in _FILTERED_SECRET.finditer(text)
-        if match["name"] not in _NOT_A_CREDENTIAL and match["filters"] != _SQL_ESCAPE
+        if match["name"] not in _NOT_A_CREDENTIAL
+        and not (match["name"].startswith("R2_") and match["filters"] == _SQL_ESCAPE)
     ]
 
 
@@ -169,6 +172,7 @@ def _unmasked_secrets(text: str) -> list[str]:
         ("{{ secret('R2_ENDPOINT') | replace({'https://': ''}) }}", []),
         ("{{ secret('R2_SECRET_KEY') | upper }}", ["R2_SECRET_KEY"]),
         ('{{secret("TOKEN")|trim}}', ["TOKEN"]),
+        ("""{{ secret('TOKEN') | replace({"'": "''"}) }}""", ["TOKEN"]),
         ("""{{ secret('TOKEN') | trim | replace({"'": "''"}) }}""", ["TOKEN"]),
     ],
 )
@@ -176,11 +180,28 @@ def test_filtered_secret_detection(text: str, expected: list[str]) -> None:
     assert _unmasked_secrets(text) == expected
 
 
+def _strings(node: object) -> list[str]:
+    """Every string in a parsed YAML document, with quoting already undone."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        return [text for value in node.values() for text in _strings(value)]
+    if isinstance(node, list):
+        return [text for value in node for text in _strings(value)]
+    return []
+
+
+def test_strings_undoes_yaml_quoting() -> None:
+    flow = yaml.safe_load('tasks:\n  - sql: "{{secret(\\"TOKEN\\")|trim}}"\n')
+    assert _unmasked_secrets("\n".join(_strings(flow))) == ["TOKEN"]
+
+
 @pytest.mark.parametrize("path", KESTRA_SEEDS, ids=lambda p: p.name)
 def test_kestra_seed_changes_no_credential_with_a_filter(path: Path) -> None:
     """Kestra masks a secret in its logs by its exact value. A filter that
     changes the value defeats that, and DuckDB tasks log their whole SQL."""
-    names = _unmasked_secrets(path.read_text(encoding="utf-8"))
+    flow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    names = [name for text in _strings(flow) for name in _unmasked_secrets(text)]
     assert not names, (
         f"{path.relative_to(SEEDS_DIR)} puts a filter on {', '.join(names)}. Kestra "
         f"would no longer hide the value in the execution log."

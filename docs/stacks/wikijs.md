@@ -32,4 +32,4 @@ Wiki.js is a powerful wiki platform with Markdown editor, visual editor (WYSIWYG
 
 Wiki.js stores all content (pages, assets, settings) in the PostgreSQL database. Its data is in the `wikijs-db-data` Docker volume on the server.
 
-**It does not survive a teardown.** Wiki.js is not in the R2 backup list. Connect the wiki to a Git repository outside this server (**Administration → Storage → Git**) to keep the pages. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+**It does not survive a teardown.** Wiki.js is not in the R2 backup list. Connect the wiki to a Git repository outside this server (**Administration → Storage → Git**) to keep the pages. Pages that existed before you connected it are only written there after **Add Untracked Changes** in the same place, followed by **Force Sync**. Check that they are in the repository before a teardown. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
