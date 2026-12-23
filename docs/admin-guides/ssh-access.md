@@ -180,6 +180,27 @@ Or use the recommended SSH config with `StrictHostKeyChecking no`.
 1. Complete the email OTP authentication in browser
 2. Retry SSH connection immediately after
 
+### "Connection timed out during banner exchange"
+
+```text
+Connection timed out during banner exchange
+Connection to UNKNOWN port 65535 timed out
+```
+
+**Cause:** your SSH config carries a service token that no longer exists. Every
+teardown deletes the `ssh` token and the next spin-up creates a new one, so a copy on
+a laptop is good until the next teardown. The message does not mention this, and the
+workflows still get through, because they read the current token each time.
+
+**Solution:** use the config from [step 2](#2-configure-ssh). It holds no token and
+signs you in through the browser. If you need the token, write the new one
+with the commands under [Service Token](#7-service-token-cicd-access).
+
+If it still hangs without opening a browser, another `cloudflared` may be waiting for a
+sign-in and holding the lock file in `~/.cloudflared/`. Finish that sign-in or stop that
+process. A lock whose process is gone is removed by `cloudflared` itself (checked in
+2026.12.0), so update an old version instead of deleting the file by hand.
+
 ### "cloudflared: command not found"
 
 **Cause:** cloudflared not installed.
@@ -195,7 +216,38 @@ brew install cloudflared  # macOS
 
 For headless/automated SSH access (e.g., in CI/CD), use Service Tokens instead of browser authentication.
 
-### SSH Config with Service Token
+### Write the SSH config with the current token
+
+The token is in the OpenTofu state and nowhere else you can read it: Cloudflare shows a
+secret only once, when it is created. You need `tofu`, `jq` and `uv`, and
+`tofu/backend.hcl` and `tofu/.r2-credentials` of this stack, which
+`scripts/init-r2-state.sh` writes. From the repository root:
+
+```bash
+source tofu/.r2-credentials
+export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+tofu -chdir=tofu/stack init -backend-config=../backend.hcl
+
+TOKEN=$(tofu -chdir=tofu/stack output -json ssh_service_token)
+SSH_HOST=ssh.yourdomain.com \
+CF_ACCESS_CLIENT_ID=$(printf '%s' "$TOKEN" | jq -r '.client_id // empty') \
+CF_ACCESS_CLIENT_SECRET=$(printf '%s' "$TOKEN" | jq -r '.client_secret // empty') \
+uv run python -m nexus_deploy setup ssh-config
+unset TOKEN
+```
+
+This replaces the `Host nexus` block in `~/.ssh/config` and leaves the rest of the file
+alone. It does not show the secret, but the file now contains it. A teardown deletes the
+token, so run the commands again after the next spin-up.
+
+The command is written for the workflows, so two things differ from
+[step 2](#2-configure-ssh). Change them in the new block:
+
+- `IdentityFile` is `~/.ssh/id_ed25519`. Set it to `~/.ssh/nexus_key`.
+- The two host key lines are missing. Add them.
+
+The block should then look like this. The client id already ends in `.access`:
 
 ```
 Host nexus
@@ -205,10 +257,10 @@ Host nexus
   IdentitiesOnly yes
   StrictHostKeyChecking no
   UserKnownHostsFile /dev/null
-  ProxyCommand bash -c 'TUNNEL_SERVICE_TOKEN_ID=YOUR_TOKEN_ID.access TUNNEL_SERVICE_TOKEN_SECRET=YOUR_TOKEN_SECRET cloudflared access ssh --hostname %h'
+  ServerAliveInterval 15
+  ServerAliveCountMax 8
+  ProxyCommand env TUNNEL_SERVICE_TOKEN_ID=<client id> TUNNEL_SERVICE_TOKEN_SECRET=<client secret> cloudflared access ssh --hostname %h
 ```
-
-Service Token credentials are stored in GitHub Secrets and can be found in the Cloudflare Zero Trust dashboard under **Access** → **Service Auth** → **Service Tokens**.
 
 ---
 
