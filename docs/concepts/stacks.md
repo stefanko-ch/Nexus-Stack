@@ -69,8 +69,10 @@ ones, whatever is selected in the Control Plane, and leaves that selection as it
 is. It starts empty and keeps its test data in a directory of its own in the
 backup bucket, `release-gate/`, so the stack's own backup stays as it was; a stack
 that is running when the test starts is torn down and backed up first. The stack
-is down at the end, and its next spin-up restores its own data. The test is started by hand and is not yet a required check on the
-release PR, so running it before a release is still a manual step.
+is down at the end, and its next spin-up restores its own data. Do not work in the
+stack during a test: what is saved then goes to the test's backup and does not come
+back with that spin-up. The test is started by hand and is not yet a required check
+on the release PR, so running it before a release is still a manual step.
 
 The Control Plane marks `proven` stacks with a badge and can filter for them.
 `best-effort` stacks carry no badge.
