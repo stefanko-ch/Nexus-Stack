@@ -1,0 +1,245 @@
+# =============================================================================
+# DataHub - data catalog with lineage and governance
+# =============================================================================
+# Access via: https://datahub.${domain}
+#
+# One searchable place for what data exists: tables, dashboards and pipelines,
+# with owners, descriptions, tags, column-level lineage and usage. Ingestion
+# recipes read the metadata from the other stacks, on demand or on a schedule.
+#
+# In-cluster: http://datahub-gms:8080 (REST and GraphQL API, with a token)
+#
+#   datahub             the web interface
+#   datahub-gms         the metadata service behind it, and the API
+#   datahub-actions     runs the ingestion recipes started in the interface
+#   datahub-upgrade     one-shot: creates tables and search indexes, then exits
+#   datahub-opensearch  search index and lineage graph
+#   datahub-postgres    the metadata itself, and the event queue
+#
+# There is no Kafka: DataHub's `pgqueue` transport keeps its events in
+# PostgreSQL, so there is no broker to run. It needs the pg_partman and
+# pg_cron extensions, hence DataHub's own PostgreSQL image.
+#
+# Log in as `datahub` (Infisical folder `datahub`). The name is fixed:
+# DataHub's built-in administrator policies are written for that user.
+#
+# Data in the datahub-* volumes, which survive a restart, not a teardown.
+# =============================================================================
+
+x-datahub-backend: &datahub-backend
+  EBEAN_DATASOURCE_HOST: datahub-postgres:5432
+  EBEAN_DATASOURCE_URL: jdbc:postgresql://datahub-postgres:5432/datahub
+  EBEAN_DATASOURCE_DRIVER: org.postgresql.Driver
+  EBEAN_DATASOURCE_USERNAME: nexus-datahub
+  EBEAN_DATASOURCE_PASSWORD: ${DATAHUB_DB_PASSWORD:?must be set in .env (rendered by service_env._render_datahub)}
+  # Events in PostgreSQL instead of Kafka.
+  DATAHUB_MESSAGING_TRANSPORT: pgqueue
+  DATAHUB_PGQUEUE_ENABLED: "true"
+  DATAHUB_PGQUEUE_MAINTENANCE_CRON_ENABLED: "true"
+  SKIP_KAFKA_CHECK: "true"
+  SCHEMA_REGISTRY_TYPE: INTERNAL
+  KAFKA_SCHEMAREGISTRY_URL: http://datahub-gms:8080/schema-registry/api/
+  ELASTICSEARCH_HOST: datahub-opensearch
+  ELASTICSEARCH_PORT: "9200"
+  ELASTICSEARCH_PROTOCOL: http
+  ELASTICSEARCH_USE_SSL: "false"
+  ELASTICSEARCH_IMPLEMENTATION: opensearch
+  # OpenSearch 3 limits a document id to 512 bytes.
+  ELASTICSEARCH_INDEX_DOC_IDS_SCHEMA_FIELD_HASH_ID_ENABLED: "true"
+  ELASTICSEARCH_INDEX_BUILDER_MAPPINGS_REINDEX: "true"
+  ELASTICSEARCH_INDEX_BUILDER_SETTINGS_REINDEX: "true"
+  GRAPH_SERVICE_IMPL: elasticsearch
+  ENTITY_REGISTRY_CONFIG_PATH: /datahub/datahub-gms/resources/entity-registry.yml
+  DATAHUB_GMS_HOST: datahub-gms
+  DATAHUB_GMS_PORT: "8080"
+  DATAHUB_TELEMETRY_ENABLED: "false"
+  # Every one of these has a public default, or none and then login fails.
+  DATAHUB_SYSTEM_CLIENT_SECRET: ${DATAHUB_SYSTEM_CLIENT_SECRET:?must be set in .env (rendered by service_env._render_datahub)}
+  DATAHUB_TOKEN_SERVICE_SIGNING_KEY: ${DATAHUB_TOKEN_SERVICE_SIGNING_KEY:?must be set in .env (rendered by service_env._render_datahub)}
+  DATAHUB_TOKEN_SERVICE_SALT: ${DATAHUB_TOKEN_SERVICE_SALT:?must be set in .env (rendered by service_env._render_datahub)}
+  # Encrypts the credentials that people save under Ingestion > Secrets.
+  SECRET_SERVICE_ENCRYPTION_KEY: ${DATAHUB_ENCRYPTION_KEY:?must be set in .env (rendered by service_env._render_datahub)}
+
+services:
+  datahub:
+    image: ${IMAGE_DATAHUB:-acryldata/datahub-frontend-react:v1.10.0}
+    container_name: datahub
+    restart: unless-stopped
+    ports:
+      - "8151:9002"
+    # The login file in the image says `datahub:datahub`. It is replaced
+    # before the server starts, from the environment, so that the password is
+    # neither in this file nor on a command line.
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        printf 'datahub:%s\n' "$$DATAHUB_ADMIN_PASSWORD" > /datahub-frontend/conf/user.props || exit 1
+        exec /start.sh
+    environment:
+      DATAHUB_ADMIN_PASSWORD: ${DATAHUB_ADMIN_PASSWORD:?must be set in .env (rendered by service_env._render_datahub)}
+      DATAHUB_SECRET: ${DATAHUB_SECRET:?must be set in .env (rendered by service_env._render_datahub)}
+      DATAHUB_SYSTEM_CLIENT_SECRET: ${DATAHUB_SYSTEM_CLIENT_SECRET:?must be set in .env (rendered by service_env._render_datahub)}
+      DATAHUB_GMS_HOST: datahub-gms
+      DATAHUB_GMS_PORT: "8080"
+      METADATA_SERVICE_AUTH_ENABLED: "true"
+      SERVER_PORT: "9002"
+      JAVA_MEMORY_OPTS: -Xms256m -Xmx512m
+    depends_on:
+      datahub-gms:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:9002/admin"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+    networks:
+      - app-network
+      - datahub-internal
+
+  datahub-gms:
+    image: ${IMAGE_DATAHUB_GMS:-acryldata/datahub-gms:v1.10.0}
+    container_name: datahub-gms
+    restart: unless-stopped
+    environment:
+      <<: *datahub-backend
+      # Without it the API answers everyone on the Docker network.
+      METADATA_SERVICE_AUTH_ENABLED: "true"
+      MAE_CONSUMER_ENABLED: "true"
+      MCE_CONSUMER_ENABLED: "true"
+      PE_CONSUMER_ENABLED: "true"
+      UI_INGESTION_ENABLED: "true"
+      ENTITY_SERVICE_ENABLE_RETENTION: "true"
+      THEME_V2_DEFAULT: "true"
+      JAVA_OPTS: -Xms512m -Xmx1g -Dhazelcast.wait.seconds.before.join=0
+    depends_on:
+      datahub-upgrade:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    networks:
+      - app-network
+      - datahub-internal
+
+  datahub-actions:
+    # The slim image brings a few connectors. The one a recipe needs is
+    # downloaded from PyPI when the recipe runs.
+    image: ${IMAGE_DATAHUB_ACTIONS:-acryldata/datahub-actions:v1.10.0-slim}
+    container_name: datahub-actions
+    restart: unless-stopped
+    environment:
+      DATAHUB_GMS_PROTOCOL: http
+      DATAHUB_GMS_HOST: datahub-gms
+      DATAHUB_GMS_PORT: "8080"
+      DATAHUB_SYSTEM_CLIENT_ID: __datahub_system
+      DATAHUB_SYSTEM_CLIENT_SECRET: ${DATAHUB_SYSTEM_CLIENT_SECRET:?must be set in .env (rendered by service_env._render_datahub)}
+      SCHEMA_REGISTRY_URL: http://datahub-gms:8080/schema-registry/api/
+      DATAHUB_ACTIONS_SYSTEM_CONFIGS_PATH: /etc/datahub/actions/system/conf-postgres-pgqueue
+      PGQUEUE_HOST_PORT: datahub-postgres:5432
+      PGQUEUE_DATABASE: datahub
+      PGQUEUE_USERNAME: nexus-datahub
+      PGQUEUE_PASSWORD: ${DATAHUB_DB_PASSWORD:?must be set in .env (rendered by service_env._render_datahub)}
+      DATAHUB_TELEMETRY_ENABLED: "false"
+    depends_on:
+      datahub-gms:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    networks:
+      # app-network: a recipe connects to the stacks it reads from.
+      - app-network
+      - datahub-internal
+
+  datahub-upgrade:
+    image: ${IMAGE_DATAHUB_UPGRADE:-acryldata/datahub-upgrade:v1.10.0}
+    container_name: datahub-upgrade
+    restart: "no"
+    command: ["-u", "SystemUpdate"]
+    environment:
+      <<: *datahub-backend
+      DATAHUB_SQL_SETUP_ENABLED: "true"
+      SCHEMA_REGISTRY_SYSTEM_UPDATE: "true"
+      BACKFILL_BROWSE_PATHS_V2: "true"
+    depends_on:
+      datahub-postgres:
+        condition: service_healthy
+      datahub-opensearch:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    networks:
+      - datahub-internal
+
+  datahub-opensearch:
+    image: ${IMAGE_DATAHUB_OPENSEARCH:-opensearchproject/opensearch:3.7.0}
+    container_name: datahub-opensearch
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      # Reachable from the other DataHub containers only.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms768m -Xmx768m
+    volumes:
+      - datahub-opensearch-data:/usr/share/opensearch/data
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - datahub-internal
+
+  datahub-postgres:
+    image: ${IMAGE_DATAHUB_POSTGRES:-acryldata/datahub-postgres:17.5-extensions-v1}
+    container_name: datahub-postgres
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=pg_cron"]
+    environment:
+      POSTGRES_USER: nexus-datahub
+      POSTGRES_PASSWORD: ${DATAHUB_DB_PASSWORD:?must be set in .env (rendered by service_env._render_datahub)}
+      POSTGRES_DB: datahub
+    volumes:
+      - datahub-postgres-data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus-datahub -d datahub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - datahub-internal
+
+volumes:
+  datahub-opensearch-data:
+  datahub-postgres-data:
+
+networks:
+  app-network:
+    external: true
+  datahub-internal:
+    driver: bridge

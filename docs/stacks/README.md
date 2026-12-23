@@ -255,6 +255,15 @@ Two stateful stacks do still follow a rolling tag — `pg_ducklake` (`18-main`) 
 | ZooKeeper (Fluss) | `zookeeper` | `3.9.4` | Exact |
 | Apache Pinot | `apachepinot/pinot` | `1.6.1` | Exact |
 | ZooKeeper (Pinot) | `zookeeper` | `3.9.4` | Exact |
+| Apache Druid | `apache/druid` | `39.0.0` | Exact |
+| ZooKeeper (Druid) | `zookeeper` | `3.9.4` | Exact |
+| PostgreSQL (Druid metadata) | `postgres` | `17.11-alpine` | Exact |
+| DataHub Frontend | `acryldata/datahub-frontend-react` | `v1.10.0` | Exact |
+| DataHub Metadata Service | `acryldata/datahub-gms` | `v1.10.0` | Exact |
+| DataHub Upgrade | `acryldata/datahub-upgrade` | `v1.10.0` | Exact |
+| DataHub Actions | `acryldata/datahub-actions` | `v1.10.0-slim` | Exact |
+| OpenSearch (DataHub) | `opensearchproject/opensearch` | `3.7.0` | Exact |
+| PostgreSQL (DataHub) | `acryldata/datahub-postgres` | `17.5-extensions-v1` | Exact |
 | DragonflyDB | `docker.dragonflydb.io/dragonflydb/dragonfly` | `v2.0.2` | Exact |
 | Milvus | `milvusdb/milvus` | `v2.6.26` | Exact |
 | Oracle Database Free | `gvenzl/oracle-free` | `23.26.3-slim` | Exact |

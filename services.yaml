@@ -304,6 +304,23 @@ services:
     support_images:
       dagster-postgres: "postgres:16-alpine"
 
+  datahub:
+    subdomain: "datahub"
+    # Host 8151 → the frontend's 9002 inside the container.
+    port: 8151
+    public: false
+    category: "analytics"
+    website: "https://datahub.com"
+    description: "Data catalog: search tables, dashboards and pipelines, with owners, documentation and column-level lineage."
+    long_description: "DataHub, started at LinkedIn, is a catalog of what data exists and how it is connected. Ingestion recipes read the metadata of databases, dbt projects, dashboards and orchestrators; you start or schedule them in the web interface. People then search it, follow lineage from a report back to its source tables, and add owners, tags, glossary terms and descriptions. A REST and GraphQL API and a Python SDK do the same from code. Compare it with openmetadata, marmot and odd-platform. This stack uses DataHub's PostgreSQL event queue, so it needs no Kafka. Limits add up to 6.5 GB; about 3.1 GB were in use after a first ingestion. Log in as datahub (Infisical folder `datahub`). Data in Docker volumes, which survive a restart, not a teardown."
+    image: "acryldata/datahub-frontend-react:v1.10.0"
+    support_images:
+      datahub-gms: "acryldata/datahub-gms:v1.10.0"
+      datahub-upgrade: "acryldata/datahub-upgrade:v1.10.0"
+      datahub-actions: "acryldata/datahub-actions:v1.10.0-slim"
+      datahub-opensearch: "opensearchproject/opensearch:3.7.0"
+      datahub-postgres: "acryldata/datahub-postgres:17.5-extensions-v1"
+
   datasette:
     subdomain: "datasette"
     port: 8115
@@ -417,6 +434,20 @@ services:
     description: "Lakehouse query engine: SQL over object storage, Iceberg catalogs and databases, with a web UI."
     long_description: "Dremio queries data where it lies, object storage such as Garage or SeaweedFS, Iceberg catalogs such as Nessie, relational databases and files, through one SQL layer with a web editor, a semantic layer of virtual datasets, and reflections that accelerate repeated queries. Next to Trino it is the option with its own UI and semantic layer, and it pairs naturally with the Nessie stack. Single node, with JDBC/ODBC on 31010 and Arrow Flight on 32010 inside the stack. It needs at least 4 GB of memory, so the container gets 5 GB. The admin (nexus-admin) is created on first start (Infisical → folder `dremio`). Data lives in a Docker volume, which survives a restart, not a teardown."
     image: "dremio/dremio-oss:26.0.5"
+
+  druid:
+    subdomain: "druid"
+    # Host 8150 → the router's 8888 inside the container.
+    port: 8150
+    public: false
+    category: "databases"
+    website: "https://druid.apache.org"
+    description: "Real-time analytics database for fast aggregations over event streams and files, with a web console to load and query them."
+    long_description: "Apache Druid is a columnar database that splits data into time chunks and answers aggregations over it quickly, while new events keep arriving. It reads Kafka and Redpanda topics itself, and loads JSON, CSV and Parquet files with an SQL statement. The web console has a loading wizard, a query editor with query plans, and views of segments, running streams and processes, so it also shows how a distributed database is put together. Next to pinot it makes a direct comparison of two real-time databases on the same topic. Runs as seven containers (router, coordinator, broker, historical, indexer, ZooKeeper, PostgreSQL) capped at 7 GB together; about 3.3 GB were in use with one stream. Log in as admin (Infisical folder `druid`). Data in Docker volumes, which survive a restart, not a teardown."
+    image: "apache/druid:39.0.0"
+    support_images:
+      druid-zookeeper: "zookeeper:3.9.4"
+      druid-postgres: "postgres:17.11-alpine"
 
   duckdb:
     # Internal-only: Quack speaks HTTP, but its clients are DuckDB processes

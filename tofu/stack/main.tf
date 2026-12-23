@@ -897,6 +897,62 @@ resource "random_password" "pinot" {
   special = false
 }
 
+# Druid: `admin` for people, `druid_system` for the processes among themselves,
+# and the metadata database.
+resource "random_password" "druid_admin" {
+  length  = 24
+  special = false
+}
+
+resource "random_password" "druid_system" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "druid_db" {
+  length  = 24
+  special = false
+}
+
+# DataHub. The five keys below all have a public default or none at all:
+# sessions, service-to-service calls, access tokens (signing key and salt),
+# and the encryption of the credentials that recipes use.
+resource "random_password" "datahub_admin" {
+  length  = 24
+  special = false
+}
+
+resource "random_password" "datahub_db" {
+  length  = 24
+  special = false
+}
+
+# Base64-decoded by DataHub into an HS256 key, which needs 32 bytes or more.
+resource "random_password" "datahub_token_signing" {
+  length  = 64
+  special = false
+}
+
+resource "random_password" "datahub_token_salt" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "datahub_secret" {
+  length  = 64
+  special = false
+}
+
+resource "random_password" "datahub_system_client" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "datahub_encryption" {
+  length  = 48
+  special = false
+}
+
 # Baserow, Directus, Grist, Arize Phoenix, ZenML
 # Baserow: the admin account baserow-init claims as the stack user.
 resource "random_password" "baserow_admin" {

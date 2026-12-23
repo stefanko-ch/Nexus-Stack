@@ -59,12 +59,13 @@ a stack is marked public.
 - [Lifecycle](docs/concepts/lifecycle.md): what survives a teardown
 - [Security model](docs/concepts/security-model.md): why no port is open, and what the Firewall page changes
 
-## Stacks (164)
+## Stacks (166)
 
 [![Adminer](https://img.shields.io/badge/Adminer-34567C?logo=adminer&logoColor=white)](https://www.adminer.org)
 [![Airflow](https://img.shields.io/badge/Apache_Airflow-017CEE?logo=apacheairflow&logoColor=white)](https://airflow.apache.org)
 [![AKHQ](https://img.shields.io/badge/AKHQ-000000?logo=apachekafka&logoColor=white)](https://akhq.io)
 [![AnythingLLM](https://img.shields.io/badge/AnythingLLM-0E0F0F?logoColor=white)](https://anythingllm.com)
+[![Apache Druid](https://img.shields.io/badge/Apache_Druid-29F1FB?logo=apachedruid&logoColor=black)](https://druid.apache.org)
 [![Apache Fluss](https://img.shields.io/badge/Apache_Fluss-1E40AF?logo=apache&logoColor=white)](https://fluss.apache.org)
 [![Apache Hop](https://img.shields.io/badge/Apache_Hop-3A6EA5?logo=apache&logoColor=white)](https://hop.apache.org)
 [![Apache Kafka](https://img.shields.io/badge/Apache_Kafka-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org)
@@ -91,6 +92,7 @@ a stack is marked public.
 [![Dagster](https://img.shields.io/badge/Dagster-4F43DD?logo=dagster&logoColor=white)](https://dagster.io)
 [![Data Contract API](https://img.shields.io/badge/Data_Contract_API-0F766E?logoColor=white)](https://cli.datacontract.com)
 [![Data Contract Editor](https://img.shields.io/badge/Data_Contract_Editor-1E293B?logoColor=white)](https://github.com/datacontract/datacontract-editor)
+[![DataHub](https://img.shields.io/badge/DataHub-1890FF?logoColor=white)](https://datahub.com)
 [![DataOps TestGen](https://img.shields.io/badge/DataOps_TestGen-06B6D4?logoColor=white)](https://datakitchen.io/dataops-testgen/)
 [![Datasette](https://img.shields.io/badge/Datasette-0F3E66?logoColor=white)](https://datasette.io)
 [![Debezium](https://img.shields.io/badge/Debezium-4E8CBF?logo=debezium&logoColor=white)](https://debezium.io)

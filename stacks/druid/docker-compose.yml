@@ -1,0 +1,242 @@
+# =============================================================================
+# Apache Druid - real-time analytics database
+# =============================================================================
+# Access via: https://druid.${domain}
+#
+# A columnar database for fast aggregations over events, read from Kafka or
+# Redpanda topics or loaded from files. The web console loads data, runs SQL
+# and shows what the cluster is doing.
+#
+# In-cluster: http://druid:8888 (console, SQL at /druid/v2/sql, admin API)
+#
+# Druid is a set of processes, each with one job:
+#   druid              router: the console, and one address for everything
+#   druid-coordinator  decides where data lives, starts and tracks tasks
+#   druid-broker       plans a query and merges the partial results
+#   druid-historical   answers queries over stored segments
+#   druid-indexer      reads streams and files, writes segments
+# plus ZooKeeper, by which they find each other, and PostgreSQL for metadata.
+#
+# Basic auth is on for `admin` (Infisical folder `druid`). Shared settings are
+# in config/common.runtime.properties, which also says why the passwords are
+# not `druid_...` variables.
+#
+# Data in the druid-* volumes, which survive a restart, not a teardown. They
+# belong together: segments without the metadata in PostgreSQL are not tables.
+# =============================================================================
+
+x-druid: &druid
+  image: ${IMAGE_DRUID:-apache/druid:39.0.0}
+  restart: unless-stopped
+  volumes: &druid-volumes
+    - ./config/common.runtime.properties:/etc/druid/common.runtime.properties:ro
+    - ./config/log4j2.xml:/opt/druid/conf/druid/cluster/_common/log4j2.xml:ro
+    - druid-shared:/opt/shared
+
+x-druid-environment: &druid-environment
+  DRUID_CONFIG_COMMON: /etc/druid/common.runtime.properties
+  # Each process announces itself by its container name (druid_host below),
+  # not by an address that changes when the container is recreated.
+  DRUID_SET_HOST_IP: "0"
+  DRUID_ADMIN_PASSWORD: ${DRUID_ADMIN_PASSWORD:?must be set in .env (rendered by service_env._render_druid)}
+  DRUID_SYSTEM_PASSWORD: ${DRUID_SYSTEM_PASSWORD:?must be set in .env (rendered by service_env._render_druid)}
+  DRUID_DB_PASSWORD: ${DRUID_DB_PASSWORD:?must be set in .env (rendered by service_env._render_druid)}
+
+# The image is sized for 16 cores and 64 GB. A process refuses to start when
+# its direct memory is below
+# buffer size x (merge buffers + processing threads + 1), here 250 MiB.
+x-druid-processing: &druid-processing
+  druid_processing_buffer_sizeBytes: 50MiB
+  druid_processing_numMergeBuffers: "2"
+  druid_processing_numThreads: "2"
+  druid_server_http_numThreads: "40"
+  DRUID_MAXDIRECTMEMORYSIZE: 400m
+
+x-druid-healthcheck: &druid-healthcheck
+  interval: 15s
+  timeout: 10s
+  retries: 5
+  start_period: 120s
+
+services:
+  druid:
+    <<: *druid
+    container_name: druid
+    command: ["router"]
+    ports:
+      - "8150:8888"
+    environment:
+      <<: *druid-environment
+      druid_host: druid
+      DRUID_XMS: 128m
+      DRUID_XMX: 256m
+    depends_on:
+      druid-broker:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+    healthcheck:
+      <<: *druid-healthcheck
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8888/status/health | grep -q true"]
+    networks:
+      - app-network
+      - druid-internal
+
+  druid-coordinator:
+    <<: *druid
+    container_name: druid-coordinator
+    command: ["coordinator"]
+    environment:
+      <<: *druid-environment
+      druid_host: druid-coordinator
+      DRUID_XMS: 256m
+      DRUID_XMX: 512m
+    depends_on:
+      druid-zookeeper:
+        condition: service_healthy
+      druid-postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    healthcheck:
+      <<: *druid-healthcheck
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8081/status/health | grep -q true"]
+    networks:
+      # app-network: it looks up the partitions of a Kafka topic.
+      - app-network
+      - druid-internal
+
+  druid-broker:
+    <<: *druid
+    container_name: druid-broker
+    command: ["broker"]
+    environment:
+      <<: [*druid-environment, *druid-processing]
+      druid_host: druid-broker
+      DRUID_XMS: 256m
+      DRUID_XMX: 512m
+    depends_on:
+      # Users and roles come from the coordinator.
+      druid-coordinator:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1280m
+    healthcheck:
+      <<: *druid-healthcheck
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8082/status/health | grep -q true"]
+    networks:
+      - druid-internal
+
+  druid-historical:
+    <<: *druid
+    container_name: druid-historical
+    command: ["historical"]
+    environment:
+      <<: [*druid-environment, *druid-processing]
+      druid_host: druid-historical
+      druid_segmentCache_locations: '[{"path":"var/druid/segment-cache","maxSize":"20g"}]'
+      druid_cache_sizeInBytes: 50MiB
+      DRUID_XMS: 256m
+      DRUID_XMX: 512m
+    depends_on:
+      druid-coordinator:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1280m
+    healthcheck:
+      <<: *druid-healthcheck
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8083/status/health | grep -q true"]
+    networks:
+      - druid-internal
+
+  druid-indexer:
+    <<: *druid
+    container_name: druid-indexer
+    # Runs its tasks as threads in this one process. The alternative, the
+    # middleManager, starts a JVM of its own for every task.
+    command: ["indexer"]
+    environment:
+      <<: [*druid-environment, *druid-processing]
+      druid_host: druid-indexer
+      # One slot per running stream or load. A load with SQL takes two.
+      druid_worker_capacity: "4"
+      DRUID_XMS: 512m
+      DRUID_XMX: 1g
+    depends_on:
+      druid-coordinator:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    healthcheck:
+      <<: *druid-healthcheck
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8091/status/health | grep -q true"]
+    networks:
+      - app-network
+      - druid-internal
+
+  druid-zookeeper:
+    image: ${IMAGE_DRUID_ZOOKEEPER:-zookeeper:3.9.4}
+    container_name: druid-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOO_ADMINSERVER_ENABLED: "false"
+      JVMFLAGS: -Xmx256m
+    volumes:
+      - druid-zookeeper-data:/data
+      - druid-zookeeper-datalog:/datalog
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test: ["CMD", "zkServer.sh", "status"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - druid-internal
+
+  druid-postgres:
+    image: ${IMAGE_DRUID_POSTGRES:-postgres:17.11-alpine}
+    container_name: druid-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexus-druid
+      POSTGRES_PASSWORD: ${DRUID_DB_PASSWORD:?must be set in .env (rendered by service_env._render_druid)}
+      POSTGRES_DB: druid
+    volumes:
+      - druid-postgres-data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus-druid -d druid"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - druid-internal
+
+volumes:
+  druid-shared:
+  druid-zookeeper-data:
+  druid-zookeeper-datalog:
+  druid-postgres-data:
+
+networks:
+  app-network:
+    external: true
+  druid-internal:
+    driver: bridge
