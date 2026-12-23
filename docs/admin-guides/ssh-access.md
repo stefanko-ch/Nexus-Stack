@@ -241,12 +241,27 @@ This replaces the `Host nexus` block in `~/.ssh/config` and leaves the rest of t
 alone. It does not show the secret, but the file now contains it. A teardown deletes the
 token, so run the commands again after the next spin-up.
 
-### What the block looks like
+The command is written for the workflows, so two things differ from
+[step 2](#2-configure-ssh). Change them in the new block:
 
-If you write it by hand: the client id from Cloudflare already ends in `.access`, so do
-not add it again.
+- `IdentityFile` is `~/.ssh/id_ed25519`. Set it to `~/.ssh/nexus_key`.
+- The two host key lines are missing. Add them.
 
-@@BLOCK@@
+The block should then look like this. The client id already ends in `.access`:
+
+```
+Host nexus
+  HostName ssh.yourdomain.com
+  User root
+  IdentityFile ~/.ssh/nexus_key
+  IdentitiesOnly yes
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  ServerAliveInterval 15
+  ServerAliveCountMax 8
+  ProxyCommand env TUNNEL_SERVICE_TOKEN_ID=<client id> TUNNEL_SERVICE_TOKEN_SECRET=<client secret> cloudflared access ssh --hostname %h
+```
+
 ---
 
 ## Summary
