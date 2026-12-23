@@ -100,6 +100,12 @@ jobs:
       - name: Install the parser Release Please uses
         run: npm install --no-save --no-audit --no-fund @conventional-commits/parser@0.4.1
 
+      # Here and not in a workflow of its own: this job already has the parser,
+      # and the tests take a few seconds. They run first, so a broken script
+      # fails as such instead of blaming the pull request's text (#807).
+      - name: Test the check itself
+        run: node --test .github/scripts/test/check-changelog-parse.test.mjs
+
       # Title and body reach the script through the environment, never
       # interpolated into a shell body. A PR description is attacker-supplied
       # text, and `${{ github.event.pull_request.body }}` inside a `run:`

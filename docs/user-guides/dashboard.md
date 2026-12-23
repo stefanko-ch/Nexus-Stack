@@ -13,7 +13,7 @@ The Dashboard is the landing page of the Control Plane. It answers two questions
 
 ## Version tag
 
-The header shows the currently-deployed Nexus-Stack template version (e.g. `v0.91.2`). Moving to a newer release is a task for the stack's operator, not something the Control Plane does: see [Updating to a new release](../admin-guides/setup-guide.md#updating-to-a-new-release).
+The header shows the currently-deployed Nexus-Stack template version (e.g. `v0.91.2`), or `version unknown` when it cannot be read. Moving to a newer release is a task for the stack's operator, not something the Control Plane does: see [Updating to a new release](../admin-guides/setup-guide.md#updating-to-a-new-release).
 
 ![Control Plane header showing the deployed Nexus-Stack template version tag next to the words Control Plane](./assets/dashboard-version-tag.png)
 

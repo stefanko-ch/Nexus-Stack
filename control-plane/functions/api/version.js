@@ -18,11 +18,10 @@ import {
 export async function onRequestGet(context) {
   const { env } = context;
 
-  // Prefer the explicit deployed-version env var if it's set. This is the
-  // authoritative source for user-fork deployments: the admin panel writes
-  // the template release tag (e.g. `v0.51.1`) into the fork on every
-  // Setup / Upgrade, and the setup-control-plane workflow pushes it into
-  // the Pages project as the TEMPLATE_VERSION secret. GitHub's
+  // Prefer the explicit deployed-version env var if it's set. The
+  // setup-control-plane and spin-up workflows store the release of the
+  // checked-out code (e.g. `v0.51.1`) as the TEMPLATE_VERSION secret, read
+  // by .github/scripts/template-version.sh. GitHub's
   // releases-latest endpoint on a fork returns 404 (forks don't inherit
   // releases), which used to leave the UI labelled "dev" for every
   // multi-tenant user regardless of which version they were actually on.

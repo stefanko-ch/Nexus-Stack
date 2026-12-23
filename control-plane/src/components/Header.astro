@@ -38,15 +38,16 @@ const navItems = [
 </header>
 
 <script>
+  // Says so when the version is not known. An empty tag left the line ending
+  // in a bare separator, which looked the same as nothing to report (#891).
   async function fetchVersion() {
+    let version = 'version unknown';
     try {
       const r = await fetch('/api/version', { credentials: 'same-origin' });
-      if (r.ok) {
-        const d = await r.json();
-        const t = document.getElementById('version-tag');
-        if (t && d.version) t.textContent = d.version;
-      }
+      if (r.ok) version = (await r.json()).version || version;
     } catch {}
+    const t = document.getElementById('version-tag');
+    if (t) t.textContent = version;
   }
   fetchVersion();
 
