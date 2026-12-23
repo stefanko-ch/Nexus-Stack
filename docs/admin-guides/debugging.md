@@ -63,9 +63,12 @@ How to read it:
 | `ok` with any 2xx/3xx/4xx | The application answered. `401` / `403` is a healthy service asking for a login, not a fault. |
 | `--` / `no published port` | Internal-only container (databases, sidecars). Nothing to probe — not an error. |
 | `--` / `ran once and exited cleanly` | A one-shot job that finished, such as `lakekeeper-bootstrap` or `openmetadata-migrate`. Expected. |
-| `--` / `listening, not an HTTP service` | The port accepted the connection but answered something other than HTTP. Databases, brokers and SFTP land here — Postgres on 5432, Redpanda on 9092, ClickHouse on 9004. Healthy by every measure this check can take. |
+| `--` / `listening, non-HTTP protocol` | The port accepted the connection but answered something other than HTTP. Databases, brokers and SFTP land here — Postgres on 5432, Redpanda on 9092, ClickHouse on 9004. Healthy by every measure this check can take. |
+| `--` / `listening, non-HTTP protocol (silent)` | A port declared for a database, broker or SFTP accepted the connection and sent nothing. Expected for RisingWave on 4566, which waits for more input when it is sent an HTTP request. |
 | `FAIL` / `nothing listening` | No TCP connection was established at all. The container runs but the process inside never started listening. |
-| `FAIL` / `accepted, then silent` | The port accepted the connection and then sent nothing for four seconds. Something is listening but not responding — distinct from a database that simply is not a web server, which answers or closes immediately. |
+| `FAIL` / `accepted, then silent` | The port accepted the connection and then sent nothing for four seconds. Something is listening but not responding. Reported for ports that should answer HTTP. |
+| `FAIL` / `accepted, then silent, container unhealthy` | The same silence, on any port, while the container's own health check is failing. |
+| `??` / `not classified` | The port did not answer HTTP, and the list of non-HTTP ports could not be built, so the check does not judge it. |
 | `FAIL` with `5xx` | The service answered, so it is up and erroring — usually a bad config or an unreachable dependency. A different problem from silence. |
 | `FAIL` with `EXITED:<n>` | The container stopped with a non-zero status. It crashed rather than started. |
 | `FAIL` with `restart loop` | The container starts, fails, and Docker restarts it, over and over. Its logs hold the crash reason. |
