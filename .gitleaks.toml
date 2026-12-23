@@ -25,10 +25,12 @@ paths = ['''^tests/''']
 regexes = ['''(?i)canary|123456789|abcdef|a1b2c3d4''', '''^[A-Z_]+=$''']
 
 [[allowlists]]
+# No digits in the path except a version such as /v7, so that a token in the
+# path of an address is still reported.
 description = "Host, port and path of a stack's own service: apicurio-db:5432/apicurio"
 targetRules = ["generic-api-key"]
 regexTarget = "match"
-regexes = ['''^[a-z][a-z0-9-]*:\d{4,5}(/[a-z][a-z0-9]{0,15})+\s?$''']
+regexes = ['''^[a-z][a-z-]*:\d{4,5}(/[a-z]{1,16}|/v\d)+\s?$''']
 
 [[allowlists]]
 description = "The placeholder in a comment about curl -u"
