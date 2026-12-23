@@ -24,4 +24,7 @@ if (raw.length > MAX_MESSAGE_LENGTH) {
 
 /** Empty means "no default message". */
 export const defaultMessage: string =
-	raw.length > MAX_MESSAGE_LENGTH ? `${raw.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : raw;
+	raw.length > MAX_MESSAGE_LENGTH
+		? // The second step drops half an emoji that the cut may leave behind.
+			`${raw.slice(0, MAX_MESSAGE_LENGTH - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+		: raw;

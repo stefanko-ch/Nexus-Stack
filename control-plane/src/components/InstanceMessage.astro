@@ -33,6 +33,10 @@ import { defaultMessage } from '../lib/instance-message';
 <script>
   const box = document.getElementById('instance-message');
 
+  // Set once Settings has saved a message: a slower first answer must not
+  // put the old one back.
+  let updated = false;
+
   function show(message: string) {
     if (!box) return;
     const text = message || box.dataset.default || '';
@@ -45,16 +49,17 @@ import { defaultMessage } from '../lib/instance-message';
       const response = await fetch('/api/instance-message', { credentials: 'same-origin' });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(`answered ${response.status}`);
-      show(data.message);
+      if (!updated) show(data.message);
     } catch (error) {
       console.warn('Could not load the instance message:', error);
-      show('');
+      if (!updated) show('');
     }
   }
   load();
 
   // Settings dispatches this after saving, so the notice follows at once.
   document.addEventListener('instance-message:updated', (event) => {
+    updated = true;
     show((event as CustomEvent<string>).detail);
   });
 </script>

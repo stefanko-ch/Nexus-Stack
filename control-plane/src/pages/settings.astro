@@ -397,10 +397,13 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
     const count = document.getElementById('message-count');
     const save = document.getElementById('btn-save-message');
     let saved = '';
+    // Editing while a save is running must not start a second one: the two
+    // could finish in the wrong order and keep the older text.
+    let saving = false;
 
     function refresh() {
       count.textContent = input.value.length + ' / ' + input.maxLength;
-      save.disabled = input.value.trim() === saved;
+      save.disabled = saving || input.value.trim() === saved;
     }
 
     try {
@@ -417,7 +420,8 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
     refresh();
     input.oninput = refresh;
     save.onclick = async function() {
-      save.disabled = true;
+      saving = true;
+      refresh();
       try {
         const response = await fetch(API_URL + '/api/instance-message', {
           method: 'POST', credentials: 'same-origin',
@@ -435,6 +439,7 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
       } catch {
         showToast('Failed to save the message', 'error');
       }
+      saving = false;
       refresh();
     };
     panel.hidden = false;
