@@ -44,6 +44,23 @@ repos:
         args: [--fix=lf]
 
   # ---------------------------------------------------------------------------
+  # gitleaks — no secrets in a commit (#721)
+  #
+  # Scans the staged changes, the last point at which a secret is still cheap
+  # to remove: once pushed to a public repository it has to be replaced. The
+  # exceptions are in .gitleaks.toml. GitHub's push protection covers pushes
+  # that skip this hook, but only for token formats GitHub knows; a generated
+  # password from a state file is not one.
+  #
+  # Built with Go like actionlint below, so the first run is slow for the same
+  # reason.
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # ---------------------------------------------------------------------------
   # Ruff — Python lint + format
   # The `ruff-format` runs first to canonicalize, then `ruff` checks the rest.
   # ---------------------------------------------------------------------------

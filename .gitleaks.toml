@@ -1,0 +1,31 @@
+# Secret scanning, run by the gitleaks hook in .pre-commit-config.yaml.
+#
+# All of gitleaks' own rules apply. The exceptions below cover what they
+# report here that is not a secret. Each one names the rule it relaxes, so a
+# token in a format gitleaks knows (GitHub, AWS, a private key, ...) is still
+# reported in every one of these places.
+#
+# When the hook stops a commit: a real secret has to go out of the commit, and
+# be replaced if it was ever pushed. For a harmless value, prefer a value that
+# does not look like a key, then a `gitleaks:allow` comment on its line, and
+# only then an entry here.
+title = "Nexus-Stack"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up credentials in the tests"
+targetRules = ["generic-api-key"]
+paths = ['''^tests/''']
+
+[[allowlists]]
+description = "Host, port and path of a stack's own service: apicurio-db:5432/apicurio"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = ['''^[a-z][a-z0-9-]*:\d{4,5}/[a-z][a-z0-9/]*''']
+
+[[allowlists]]
+description = "The placeholder in a comment about curl -u"
+targetRules = ["curl-auth-user"]
+regexes = ['''^user:secret$''']

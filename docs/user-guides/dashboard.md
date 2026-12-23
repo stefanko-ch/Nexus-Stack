@@ -39,13 +39,13 @@ The panel re-polls automatically every few seconds, so you can keep it open whil
 Spin-up and teardown used to be a black box: a spinner and "this usually takes 5-10 minutes". While one runs you now get a progress bar with the step it is on:
 
 ```text
-◐  Spin Up is running                                      2m 14s   View in GitHub
+◐  Spin Up is running                                      2m 14s   View run
    Step 19 of 37: Deploy stacks
    ████████████████░░░░░░░░░░░░░░░░
    ▸ Details
 ```
 
-**Step N of M** counts the steps GitHub actually reports for this run, which is more than the workflow file declares — the runner adds its own `Set up job`, a `Post …` step for each action that has cleanup, and `Complete job`. They are counted and shown greyed out, so the numbers match what you see if you click **View in GitHub**. The list is read live: a step added to a workflow later appears here on its own, and the total can grow mid-run.
+**Step N of M** counts the steps the forge actually reports for this run, which is more than the workflow file declares — the runner adds its own `Set up job`, a `Post …` step for each action that has cleanup, and `Complete job`. They are counted and shown greyed out, so the numbers match what you see if you click **View run**. The list is read live: a step added to a workflow later appears here on its own, and the total can grow mid-run.
 
 **Details** expands the full list, the same one GitHub shows:
 

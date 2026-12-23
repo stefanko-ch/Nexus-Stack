@@ -483,6 +483,48 @@ def test_every_captured_diagnostic_prints_with_a_fallback() -> None:
     )
 
 
+# A message built from an API answer has the same problem. `// "unknown"` in the
+# jq filter covers a missing field, not an empty or non-JSON answer: jq then
+# fails and prints nothing, so the label stands alone (#803). Both forms are
+# banned: inside an echo, and as a pipeline whose jq error is discarded.
+_INLINE_JQ_ECHO = re.compile(
+    r"\b(?:echo|printf)\b[^\n]*\$\((?:echo|printf|cat|curl)\b[^\n]*\|\s*jq\b"
+)
+_SILENCED_JQ_PRINT = re.compile(r"^\s*(?:echo|printf)\b[^\n]*\|\s*jq\s+-r\b[^\n]*2>/dev/null\s*$")
+
+
+def _prints_jq_without_fallback(line: str) -> bool:
+    return bool(_INLINE_JQ_ECHO.search(line) or _SILENCED_JQ_PRINT.search(line))
+
+
+def test_no_message_prints_a_jq_result_without_a_fallback() -> None:
+    offenders = [
+        f"{path}:{i}: {line.strip()}"
+        for path in _FILES
+        for i, line in _script_lines(path)
+        if _prints_jq_without_fallback(line)
+    ]
+    assert not offenders, (
+        "a message prints a jq result that can be empty:\n  "
+        + "\n  ".join(offenders)
+        + "\nAssign it to a variable, check jq's exit status, and say so when "
+        "the answer could not be read."
+    )
+
+
+@pytest.mark.parametrize(
+    ("line", "flagged"),
+    [
+        ("""echo "failed: $(echo "$BODY" | jq -r '.errors[0].message // "unknown"')\"""", True),
+        ("""echo "$BODY" | jq -r '.errors[0].message // "unknown"' 2>/dev/null""", True),
+        ("""MSG=$(printf '%s' "$BODY" | jq -er '.errors[0].message' 2>/dev/null)""", False),
+        ("""if echo "$BODY" | jq -e '.success == true' >/dev/null 2>&1; then""", False),
+    ],
+)
+def test_the_jq_rule_flags_the_right_lines(line: str, flagged: bool) -> None:
+    assert _prints_jq_without_fallback(line) is flagged
+
+
 def test_the_fallback_rules_see_the_lines_they_are_meant_to_see() -> None:
     """Neither rule may pass by looking at nothing.
 

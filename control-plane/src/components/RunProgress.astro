@@ -24,7 +24,7 @@
       <span id="rp-step" class="rp-step" aria-live="polite"></span>
     </div>
     <span id="rp-elapsed" class="rp-elapsed"></span>
-    <a id="rp-link" class="rp-link" href="#" target="_blank" rel="noopener noreferrer">View in GitHub</a>
+    <a id="rp-link" class="rp-link" href="#" target="_blank" rel="noopener noreferrer">View run</a>
     <button id="rp-dismiss" class="rp-link rp-dismiss" type="button" hidden>Dismiss</button>
   </div>
 
@@ -388,8 +388,8 @@
         el.glyph.classList.toggle('is-spinning', !data.dispatchTimedOut);
         el.title.textContent = label;
         el.step.textContent = data.dispatchTimedOut
-          ? 'Could not find the run — open GitHub to check'
-          : 'Dispatched — waiting for GitHub to start the run';
+          ? 'Could not find the run — check the repository\'s Actions page'
+          : 'Dispatched — waiting for the run to start';
         el.bar.classList.toggle('is-indeterminate', !data.dispatchTimedOut);
         el.bar.removeAttribute('aria-valuenow');
         el.bar.setAttribute('aria-valuetext', el.step.textContent);
