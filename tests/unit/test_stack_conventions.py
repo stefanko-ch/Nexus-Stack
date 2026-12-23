@@ -35,6 +35,7 @@ import json
 import re
 import shlex
 import subprocess
+import tomllib
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -3548,3 +3549,19 @@ def test_debezium_heap_fits_its_container() -> None:
     # Java uses the last -Xmx it is given, so there must be only this one.
     assert re.findall(r"-Xmx(\w+)", heap) == ["512M"]
     assert service["deploy"]["resources"]["limits"]["memory"] == "1g"
+
+
+def test_risingwave_compactor_can_start() -> None:
+    """RisingWave v2.8.1 panics unless the compactor's memory limit is more
+    than twice one storage file. In single-node mode the compactor gets 1/8 of
+    the container's memory, uses 80 % of it, and gives 128 MB to a cache."""
+    stack = STACKS_DIR / "risingwave"
+    service = yaml.safe_load((stack / "docker-compose.yml").read_text())["services"]["risingwave"]
+    command = service["command"]
+    assert command[command.index("--config-path") + 1] == "/risingwave.toml"
+    assert "./risingwave.toml:/risingwave.toml:ro" in service["volumes"]
+
+    size_mb = tomllib.loads((stack / "risingwave.toml").read_text())["system"]["sstable_size_mb"]
+    limit = service["deploy"]["resources"]["limits"]["memory"]
+    assert limit.endswith("g")
+    assert int(limit[:-1]) * 1024 / 8 * 0.8 - 128 > 2 * size_mb

@@ -1,0 +1,6 @@
+# The compactor refuses to start unless it may use more than twice the size of
+# one storage file. It gets an eighth of the container's memory, so with the
+# default of 256 MB RisingWave crashed on every start, even with 4 GB.
+# Read once, when the cluster is first created.
+[system]
+sstable_size_mb = 32

@@ -20,6 +20,8 @@ services:
     restart: unless-stopped
     command:
       - "single_node"
+      - "--config-path"
+      - "/risingwave.toml"
       - "--prometheus-listener-addr"
       - "0.0.0.0:1250"
       - "--prometheus-endpoint"
@@ -35,6 +37,7 @@ services:
           memory: 2g
     volumes:
       - risingwave-data:/risingwave
+      - ./risingwave.toml:/risingwave.toml:ro
     networks:
       - app-network
     healthcheck:
