@@ -12,7 +12,7 @@
  *     per action with a post hook (checkout, setup-node, the caches…),
  *     and `Complete job`. A workflow declaring 30 steps comes back as 37.
  *     They stay in N and M so the numbers match what the operator sees on
- *     "View run"; the UI dims them.
+ *     the run's page on GitHub; the UI dims them.
  *   - `step.number` is NOT a 1..M index. The post-steps of a 37-step job
  *     are numbered 61, 62, 63. `number` is what GitHub's step anchor
  *     (`#step:<number>:1`) wants; `index` below is ours, contiguous across

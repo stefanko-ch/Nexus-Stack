@@ -28,7 +28,7 @@ regexes = ['''(?i)canary|123456789|abcdef|a1b2c3d4''', '''^[A-Z_]+=$''']
 description = "Host, port and path of a stack's own service: apicurio-db:5432/apicurio"
 targetRules = ["generic-api-key"]
 regexTarget = "match"
-regexes = ['''^[a-z][a-z0-9-]*:\d{4,5}/[a-z][a-z0-9/]*''']
+regexes = ['''^[a-z][a-z0-9-]*:\d{4,5}(/[a-z][a-z0-9]{0,15})+\s?$''']
 
 [[allowlists]]
 description = "The placeholder in a comment about curl -u"

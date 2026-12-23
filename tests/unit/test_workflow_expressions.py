@@ -487,9 +487,7 @@ def test_every_captured_diagnostic_prints_with_a_fallback() -> None:
 # jq filter covers a missing field, not an empty or non-JSON answer: jq then
 # fails and prints nothing, so the label stands alone (#803). Both forms are
 # banned: inside an echo, and as a pipeline whose jq error is discarded.
-_INLINE_JQ_ECHO = re.compile(
-    r"\b(?:echo|printf)\b[^\n]*\$\((?:echo|printf|cat|curl)\b[^\n]*\|\s*jq\b"
-)
+_INLINE_JQ_ECHO = re.compile(r"\b(?:echo|printf)\b[^\n]*\$\([^\n)]*\bjq\b")
 _SILENCED_JQ_PRINT = re.compile(r"^\s*(?:echo|printf)\b[^\n]*\|\s*jq\s+-r\b[^\n]*2>/dev/null\s*$")
 
 
@@ -517,6 +515,8 @@ def test_no_message_prints_a_jq_result_without_a_fallback() -> None:
     [
         ("""echo "failed: $(echo "$BODY" | jq -r '.errors[0].message // "unknown"')\"""", True),
         ("""echo "$BODY" | jq -r '.errors[0].message // "unknown"' 2>/dev/null""", True),
+        ("""echo "failed: $(jq -r '.errors[0].message' <<< "$BODY")\"""", True),
+        ("""echo "failed: $(jq -r '.errors[0].message' /tmp/body.json)\"""", True),
         ("""MSG=$(printf '%s' "$BODY" | jq -er '.errors[0].message' 2>/dev/null)""", False),
         ("""if echo "$BODY" | jq -e '.success == true' >/dev/null 2>&1; then""", False),
     ],
