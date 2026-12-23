@@ -108,10 +108,10 @@ reviews:
           `root` or service-name-alone usage.
         - Every service container gets `restart: unless-stopped` and
           joins `app-network` (external: true). Do NOT ask for
-          `app-network` on a container that serves no other stack (its
-          database, cache, queue, worker, setup container) or that must
-          not reach any (`forgejo-dind`): those stay on the stack's own
-          network. A one-shot setup container uses `on-failure` or `no`.
+          `app-network` on a container that only its own stack uses (a
+          database, cache, queue, setup container) or that must not reach
+          any other stack (`forgejo-dind`): those stay on the stack's own
+          network. A worker whose jobs connect to other stacks does need it. A one-shot setup container uses `on-failure` or `no`.
 
         Not in CLAUDE.md, but a direct consequence of the naming rule:
         a credential env var must not carry a guessable default.

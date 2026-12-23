@@ -173,7 +173,7 @@ ssh nexus "docker logs <service>"  # View container logs
 
 - **Terraform/OpenTofu**: Use 2-space indentation, descriptive resource names with `${local.resource_prefix}` prefix
 - **Bash scripts**: Use `set -e`, include colored output with emoji for user feedback
-- **Docker Compose**: Service containers join `app-network` (external) and use `restart: unless-stopped`; a stack's own database, cache or worker stays on its internal network (see "Docker Network")
+- **Docker Compose**: Service containers join `app-network` (external) and use `restart: unless-stopped`; what only its own stack uses, such as a database, stays on an internal network (see "Docker Network")
 - **Comments**: Use section headers with `# =====` separators for major sections
 
 ### Security Principles
@@ -280,9 +280,9 @@ ssh nexus "docker logs <service>"  # View container logs
    fi
    ```
 
-   The bad form stood in `teardown.yml` until #1072. What it skipped was the
-   reset that closes the firewall for the next spin-up, on a green run. Look hardest when
-   the empty case *skips a safety step*: there the swallowed error switches the
+   The bad form was found in `teardown.yml` (#1072). What it skipped was the
+   reset that closes the firewall for the next spin-up, on a green run. Look
+   hardest when the empty case *skips a safety step*: there the swallowed error switches the
    guard off instead of merely misreporting.
 
    Two ways to keep the bug after removing the `|| echo ""`:
@@ -850,8 +850,10 @@ services = {
 ```
 
 ### Docker Network
-Every **service** container — the one the tunnel routes to, or that other stacks
-connect to — joins the external `app-network`:
+Every container that talks to another stack, in either direction, joins the
+external `app-network`. So does the one the tunnel routes to. That includes a
+worker whose jobs connect to other stacks, such as `airflow-scheduler` or
+`prefect-worker`:
 ```yaml
 networks:
   app-network:
@@ -860,9 +862,9 @@ networks:
 
 Two kinds of container stay off it, on a network of the stack's own:
 
-- **Those that serve no other stack**: the stack's database, cache, queue, worker
-  or setup container. Nothing outside the stack should reach them, and the backup
-  goes through `docker exec`, not the network. The shared `postgres` stack is
+- **Those that only their own stack uses**: its database, cache, queue or setup
+  container, and a worker that connects to nothing outside. Nothing else should
+  reach them, and the backup goes through `docker exec`, not the network. The shared `postgres` stack is
   the deliberate exception.
 - **Those that must not reach other stacks**: `forgejo-dind` runs untrusted
   workflow code, so it joins only `forgejo-ci`
