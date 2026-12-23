@@ -29,7 +29,7 @@ Image tags must be pinned to a specific version for anything data-storing or sta
 
 This is the largest class of real issues in this repo's recent history. When a PR claims a default, name, or path, verify against the source of truth before approving:
 
-- Redpanda cluster config: `stacks/redpanda/config/redpanda.yaml` (e.g. `auto_create_topics_enabled` is `true` by default — don't accept docs that say otherwise)
+- Redpanda cluster config: `stacks/redpanda/config/.bootstrap.yaml`, not `redpanda.yaml`, where Redpanda ignores cluster properties (e.g. `auto_create_topics_enabled` is `true` by default — don't accept docs that say otherwise)
 - Flink image contents: `stacks/flink/Dockerfile` (e.g. Kafka SQL connector is added via curl, not built into vanilla Flink)
 - Service names and ports: `stacks/<service>/docker-compose.yml` plus `services.yaml` at repo root
 - Credential flow per service: `docs/stacks/<service>.md`
