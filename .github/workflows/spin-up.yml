@@ -1220,7 +1220,7 @@ jobs:
           # `done` belongs to the parent and would not wait for anything,
           # leaving the probes orphaned and their output lost.
           # shellcheck disable=SC2016
-          REMOTE_PROBE: 'docker ps -a --format "{{.Names}}\t{{.State}}\t{{.Status}}\t{{.Ports}}" | { while IFS="$(printf "\t")" read -r n st stat pts; do case "$st" in running) ;; restarting) printf "%s\t-\tRESTARTING\n" "$n"; continue ;; exited) printf "%s\t-\tEXITED:%s\n" "$n" "$(printf "%s" "$stat" | grep -oE "\([0-9]+\)" | tr -cd "0-9")"; continue ;; *) printf "%s\t-\tSTATE:%s\n" "$n" "$st"; continue ;; esac; plist=$(printf "%s" "$pts" | grep -oE ":[0-9]+->" | sed "s/[^0-9]//g" | sort -un); if [ -z "$plist" ]; then printf "%s\t-\tNOPORT\n" "$n"; else for pt in $plist; do ( o=$(curl -s -o /dev/null -w "%{http_code} %{time_connect}" --max-time 4 "http://localhost:$pt/" 2>/dev/null); rc=$?; c=${o%% *}; tc=$(printf "%s" "${o##* }" | tr -d ".0"); if [ "$rc" = "0" ]; then printf "%s\t%s\t%s\n" "$n" "$pt" "${c:-000}"; elif [ -z "$tc" ]; then printf "%s\t%s\tDEAD\n" "$n" "$pt"; elif [ "$rc" = "28" ]; then printf "%s\t%s\tHUNG\n" "$n" "$pt"; else printf "%s\t%s\tNOHTTP:%s\n" "$n" "$pt" "$rc"; fi ) & done; fi; done; wait; }'
+          REMOTE_PROBE: 'docker ps -a --format "{{.Names}}\t{{.State}}\t{{.Status}}\t{{.Ports}}" | { while IFS="$(printf "\t")" read -r n st stat pts; do case "$st" in running) ;; restarting) printf "%s\t-\tRESTARTING\n" "$n"; continue ;; exited) printf "%s\t-\tEXITED:%s\n" "$n" "$(printf "%s" "$stat" | grep -oE "\([0-9]+\)" | tr -cd "0-9")"; continue ;; *) printf "%s\t-\tSTATE:%s\n" "$n" "$st"; continue ;; esac; plist=$(printf "%s" "$pts" | grep -oE ":[0-9]+->" | sed "s/[^0-9]//g" | sort -un); if [ -z "$plist" ]; then printf "%s\t-\tNOPORT\n" "$n"; else for pt in $plist; do ( o=$(curl -s -o /dev/null -w "%{http_code} %{time_connect}" --max-time 4 "http://localhost:$pt/" 2>/dev/null); rc=$?; c=${o%% *}; tc=$(printf "%s" "${o##* }" | tr -d ".0"); if [ "$rc" = "0" ]; then printf "%s\t%s\t%s\n" "$n" "$pt" "${c:-000}"; elif [ -z "$tc" ]; then printf "%s\t%s\tDEAD\n" "$n" "$pt"; elif [ "$rc" = "28" ]; then case "$stat" in *"(unhealthy)"*) printf "%s\t%s\tHUNG:unhealthy\n" "$n" "$pt" ;; *) printf "%s\t%s\tHUNG\n" "$n" "$pt" ;; esac; else printf "%s\t%s\tNOHTTP:%s\n" "$n" "$pt" "$rc"; fi ) & done; fi; done; wait; }'
         run: |
           set -uo pipefail
 
@@ -1334,8 +1334,13 @@ jobs:
               # does this is broken. A port declared to speak another protocol
               # may just be waiting: RisingWave takes the start of an HTTP
               # request for the length of a longer message and waits for the
-              # rest. A database that hangs looks the same from here, so this
-              # says only that it is listening.
+              # rest. A database that hangs looks the same from here, so the
+              # container's own health check decides, where it has failed.
+              HUNG:unhealthy)
+                faulty=$((faulty + 1))
+                printf '  FAIL  %-26s :%-6s accepted, then silent, container unhealthy\n' "$name" "$port"
+                echo "::warning title=smoke-check: $name::Port $port accepted the connection and then sent nothing for 4s, and the container's own health check is failing."
+                ;;
               HUNG)
                 if [ "$NON_HTTP_LIST_OK" -ne 1 ]; then
                   quiet=$((quiet + 1))

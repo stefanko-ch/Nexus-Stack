@@ -86,6 +86,44 @@ def test_a_silent_database_port_stays_quiet(tmp_path: Path) -> None:
     assert "0 answering HTTP, 0 faulty, 1 with no HTTP" in out
 
 
+@pytest.mark.parametrize("port", [4566, 5691])
+def test_a_silent_port_of_an_unhealthy_container_is_faulty(tmp_path: Path, port: int) -> None:
+    out = _classify(tmp_path, f"risingwave\t{port}\tHUNG:unhealthy\n")
+    assert "accepted, then silent, container unhealthy" in out
+    assert "::warning title=smoke-check: risingwave::" in out
+    assert "0 answering HTTP, 1 faulty, 0 with no HTTP" in out
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("Up 2 minutes (healthy)", "HUNG"),
+        ("Up 5 seconds (health: starting)", "HUNG"),
+        ("Up 2 minutes", "HUNG"),
+        ("Up 2 minutes (unhealthy)", "HUNG:unhealthy"),
+    ],
+)
+def test_the_probe_reports_an_unhealthy_silent_port(
+    tmp_path: Path, status: str, expected: str
+) -> None:
+    """Runs the real probe, with stand-ins for docker and a silent port."""
+    docker = f"#!/bin/sh\nprintf 'risingwave\\trunning\\t{status}\\t0.0.0.0:4566->4566/tcp\\n'\n"
+    curl = "#!/bin/sh\nprintf '000 0.000542'\nexit 28\n"
+    for name, body in (("docker", docker), ("curl", curl)):
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    env = _step()["env"]
+    assert isinstance(env, dict)
+    result = subprocess.run(
+        ["bash", "-c", env["REMOTE_PROBE"]],
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout == f"risingwave\t4566\t{expected}\n"
+
+
 def test_a_silent_web_port_is_faulty(tmp_path: Path) -> None:
     out = _classify(tmp_path, "risingwave\t5691\tHUNG\n")
     assert "FAIL  risingwave" in out
