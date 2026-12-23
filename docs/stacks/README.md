@@ -345,6 +345,8 @@ OpenTofu creates inbound Hetzner firewall rules for every enabled toggle. **DNS 
 
 ¹ No auto-provisioned DNS record. Auto-DNS is currently only wired for **PostgreSQL**, **RedPanda** (all listeners), and **Redpanda Connect** in `.github/scripts/sync-firewall-rules.sh`. For the other rows, enable the Firewall rule + Spin Up, then connect to the server IP directly (`<server-ip>:<port>`). Adding a stack to the auto-DNS map is a separate change.
 
+On a stack set up with the subdomain separator `-`, as Conductor does for a class, the hostnames have a hyphen in place of the dot: `redpanda-kafka-<domain>`. The Control Plane's Firewall page shows the hostname that applies.
+
 ### Connection Examples
 
 ```bash

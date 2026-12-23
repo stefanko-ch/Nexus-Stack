@@ -144,12 +144,15 @@ export async function onRequestGet(context) {
 
     // Get domain from environment or config
     const domain = env.DOMAIN || '';
+    // Same allowlist as /api/info: the page builds hostnames from it.
+    const subdomainSeparator = env.SUBDOMAIN_SEPARATOR === '-' ? '-' : '.';
 
     return new Response(JSON.stringify({
       success: true,
       rules,
       pendingChangesCount,
       domain,
+      subdomainSeparator,
     }), {
       headers: { 'Content-Type': 'application/json' },
     });

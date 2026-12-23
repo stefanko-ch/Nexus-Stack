@@ -75,6 +75,11 @@ from nexus_deploy.ssh import SSHClient, SSHError
 from nexus_deploy.stack_sync import run_stack_sync
 
 
+def _subdomain_separator() -> str:
+    """What joins a service's prefix and the domain; class stacks set ``-``."""
+    return (os.environ.get("SUBDOMAIN_SEPARATOR") or ".").strip() or "."
+
+
 def _config_dump_shell(args: list[str]) -> int:
     """`nexus-deploy config dump-shell [--tofu-dir PATH | --stdin]`.
 
@@ -173,6 +178,7 @@ def _infisical_bootstrap(args: list[str]) -> int:
         return 2
     bootstrap_env = BootstrapEnv(
         domain=os.environ.get("DOMAIN") or None,
+        subdomain_separator=_subdomain_separator(),
         admin_email=os.environ.get("ADMIN_EMAIL") or None,
         forgejo_user_email=os.environ.get("FORGEJO_USER_EMAIL") or None,
         forgejo_user_username=os.environ.get("FORGEJO_USER_USERNAME") or None,
@@ -740,6 +746,7 @@ def _services_configure(args: list[str]) -> int:
         return 2
     bootstrap_env = BootstrapEnv(
         domain=os.environ.get("DOMAIN") or None,
+        subdomain_separator=_subdomain_separator(),
         admin_email=os.environ.get("ADMIN_EMAIL") or None,
         forgejo_user_email=os.environ.get("FORGEJO_USER_EMAIL") or None,
         forgejo_user_username=os.environ.get("FORGEJO_USER_USERNAME") or None,
@@ -1164,7 +1171,7 @@ def _forgejo_woodpecker_oauth(args: list[str]) -> int:
     # Issue #540: SUBDOMAIN_SEPARATOR threaded through to the redirect-URI
     # builder. ``"."`` (default) yields ``woodpecker.<domain>/authorize``;
     # multi-tenant forks set ``"-"`` for ``woodpecker-<domain>/authorize``.
-    subdomain_separator = (os.environ.get("SUBDOMAIN_SEPARATOR") or ".").strip() or "."
+    subdomain_separator = _subdomain_separator()
 
     missing: list[str] = []
     if not domain:
@@ -1923,6 +1930,7 @@ def _service_env(args: list[str]) -> int:
         return 2
     bootstrap_env = BootstrapEnv(
         domain=os.environ.get("DOMAIN") or None,
+        subdomain_separator=_subdomain_separator(),
         admin_email=os.environ.get("ADMIN_EMAIL") or None,
         forgejo_user_email=os.environ.get("FORGEJO_USER_EMAIL") or None,
         forgejo_user_username=os.environ.get("FORGEJO_USER_USERNAME") or None,
@@ -2080,6 +2088,7 @@ def _firewall_configure(args: list[str]) -> int:
         project_root = Path.cwd()
     if domain is None:
         domain = os.environ.get("DOMAIN", "").strip()
+    subdomain_separator = _subdomain_separator()
 
     firewall_json = sys.stdin.read()
 
@@ -2088,6 +2097,7 @@ def _firewall_configure(args: list[str]) -> int:
             firewall_json=firewall_json,
             stacks_dir=project_root,
             domain=domain,
+            subdomain_separator=subdomain_separator,
         )
     except ValueError as exc:
         print(f"firewall configure: {exc}", file=sys.stderr)
@@ -2392,6 +2402,7 @@ def _run_all(args: list[str]) -> int:
         return 2
     bootstrap_env = BootstrapEnv(
         domain=domain,
+        subdomain_separator=_subdomain_separator(),
         admin_email=admin_email,
         forgejo_user_email=forgejo_user_email,
         forgejo_user_username=forgejo_user_username,
@@ -3404,6 +3415,7 @@ def _run_pre_bootstrap(args: list[str]) -> int:
 
     bootstrap_env = BootstrapEnv(
         domain=domain,
+        subdomain_separator=_subdomain_separator(),
         admin_email=admin_email,
         forgejo_user_email=forgejo_user_email,
         forgejo_user_username=forgejo_user_username,

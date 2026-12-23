@@ -12,19 +12,21 @@
 # COMMAND ----------
 
 # Configuration widgets
-dbutils.widgets.text("domain", "your-domain.com", "Nexus-Stack Domain")
+dbutils.widgets.text(
+    "kafka_bootstrap",
+    "redpanda-kafka.your-domain.com:9092",
+    "Kafka address (REDPANDA_KAFKA_PUBLIC_URL from Infisical)",
+)
 dbutils.widgets.text("topic", "test-topic", "Kafka Topic")
 dbutils.widgets.text("sasl_username", "", "SASL Username (from Infisical)")
 dbutils.widgets.text("sasl_password", "", "SASL Password (from Infisical)")
 
 # COMMAND ----------
 
-DOMAIN = dbutils.widgets.get("domain")
+KAFKA_BOOTSTRAP = dbutils.widgets.get("kafka_bootstrap")
 TOPIC = dbutils.widgets.get("topic")
 SASL_USERNAME = dbutils.widgets.get("sasl_username")
 SASL_PASSWORD = dbutils.widgets.get("sasl_password")
-
-KAFKA_BOOTSTRAP = f"redpanda-kafka.{DOMAIN}:9092"
 
 print(f"Testing RedPanda/Kafka at: {KAFKA_BOOTSTRAP}")
 print(f"Topic: {TOPIC}")

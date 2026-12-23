@@ -25,7 +25,7 @@ import pytest
 
 from nexus_deploy.firewall import (
     OVERRIDE_FILENAME,
-    REDPANDA_DOMAIN_PREFIX,
+    REDPANDA_KAFKA_HOST,
     REDPANDA_RENDERED_PATH,
     REDPANDA_TEMPLATE_PATH,
     REDPANDA_TEMPLATE_TOKEN,
@@ -33,6 +33,7 @@ from nexus_deploy.firewall import (
     GenerateResult,
     RedpandaArtifacts,
     compile_overrides,
+    configure,
     get_compose_first_service,
     parse_firewall_rules,
     render_compose_override,
@@ -261,7 +262,19 @@ def test_render_redpanda_config_substitutes_token() -> None:
     )
     rendered = render_redpanda_config(template, "example.com")
     assert REDPANDA_TEMPLATE_TOKEN not in rendered
-    assert f"{REDPANDA_DOMAIN_PREFIX}example.com" in rendered
+    assert rendered == template.replace(REDPANDA_TEMPLATE_TOKEN, "redpanda-kafka.example.com")
+
+
+def test_the_kafka_address_is_the_name_its_dns_record_carries() -> None:
+    """The record is `<dns_record><separator><domain>` (#1054). Both scripts
+    that write `dns_record` to D1 must use the prefix advertised here."""
+    template = "address: " + REDPANDA_TEMPLATE_TOKEN
+    assert render_redpanda_config(template, "user1.example.com", "-") == (
+        "address: redpanda-kafka-user1.example.com"
+    )
+    scripts = Path(__file__).parents[2] / ".github" / "scripts"
+    for name in ("sync-firewall-rules.sh", "sync-deployed-state.sh"):
+        assert f"'kafka': '{REDPANDA_KAFKA_HOST}'" in (scripts / name).read_text(), name
 
 
 def test_render_redpanda_config_template_without_token_raises() -> None:
@@ -378,8 +391,20 @@ def test_compile_overrides_redpanda_full_path(tmp_path: Path) -> None:
     rp = result.redpanda
     assert "9092:19092" in rp.override.yaml_content
     assert "8081:8081" in rp.override.yaml_content
-    assert REDPANDA_DOMAIN_PREFIX + "example.com" in rp.config_yaml
+    assert rp.config_yaml == "advertised_kafka_api: redpanda-kafka.example.com\n"
     assert REDPANDA_TEMPLATE_TOKEN not in rp.config_yaml
+
+
+def test_configure_advertises_the_flat_hostname_on_a_tenant_stack(tmp_path: Path) -> None:
+    _make_synthetic_stacks(tmp_path)
+    configure(
+        firewall_json=json.dumps({"redpanda-1": {"port": 9092}}),
+        stacks_dir=tmp_path,
+        domain="user1.example.com",
+        subdomain_separator="-",
+    )
+    rendered = tmp_path / "stacks" / "redpanda" / "config" / "redpanda-firewall.yaml"
+    assert rendered.read_text() == "advertised_kafka_api: redpanda-kafka-user1.example.com\n"
 
 
 def test_compile_overrides_clickhouse_asymmetric_native_port(tmp_path: Path) -> None:
@@ -939,6 +964,19 @@ def test_cli_firewall_configure_happy_path(
     assert rc == 0
     assert (tmp_path / "stacks" / "postgres" / OVERRIDE_FILENAME).is_file()
     assert (tmp_path / "stacks" / "kestra" / OVERRIDE_FILENAME).is_file()
+
+
+def test_cli_firewall_configure_reads_the_subdomain_separator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nexus_deploy.__main__ import _firewall_configure
+
+    _make_synthetic_stacks(tmp_path)
+    monkeypatch.setenv("SUBDOMAIN_SEPARATOR", "-")
+    monkeypatch.setattr("sys.stdin", _StdinFake('{"redpanda-1": {"port": 9092}}'))
+    assert _firewall_configure(["--project-root", str(tmp_path), "--domain", "u1.example.com"]) == 0
+    rendered = tmp_path / "stacks" / "redpanda" / REDPANDA_RENDERED_PATH
+    assert rendered.read_text() == "advertised_kafka_api: redpanda-kafka-u1.example.com\n"
 
 
 def test_cli_firewall_configure_skipped_service_returns_1(

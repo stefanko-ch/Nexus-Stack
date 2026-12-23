@@ -48,7 +48,7 @@ redpanda:
       address: redpanda
       port: 9092
     - name: external
-      address: __REDPANDA_KAFKA_DOMAIN__  # Replaced with redpanda-kafka.nexus-stack.ch
+      address: __REDPANDA_KAFKA_DOMAIN__  # Replaced with the public Kafka hostname
       port: 9092  # External clients connect to host port 9092 -> container port 19092
 
   # Developer mode MUST be false for production
