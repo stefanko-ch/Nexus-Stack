@@ -40,6 +40,10 @@ TRANSIENT='timeout awaiting response headers|i/o timeout|tls handshake timeout|c
 # OpenTofu's wording when the state did not reach the backend.
 STATE_NOT_SAVED='failed to (save|persist|upload) (the )?state|error saving state|errored\.tfstate'
 
+# Cloudflare's wording when the account holds as many Access service tokens
+# as it may (#962). It counts every stack in the account, not only this one.
+TOKEN_LIMIT='org_has_exceeded_allowed_token_count'
+
 LOG=$(mktemp)
 trap 'rm -f "$LOG"' EXIT
 
@@ -57,6 +61,12 @@ while :; do
   if grep -qiE "$STATE_NOT_SAVED" "$LOG" || [ -f errored.tfstate ]; then
     echo "❌ tofu apply failed and could not save its state (exit $status); not retrying."
     echo "   Recover errored.tfstate with 'tofu state push errored.tfstate' before the next apply."
+    exit "$status"
+  fi
+  if grep -qF "$TOKEN_LIMIT" "$LOG"; then
+    echo "❌ tofu apply failed (exit $status): the Cloudflare account has no room for another Access service token (error 12067); not retrying."
+    echo "   Delete tokens nobody uses under Zero Trust > Access controls > Service credentials, or tear down a stack in the same account, then run this again."
+    echo "   See 'The Cloudflare account is out of Access service tokens' in docs/admin-guides/troubleshooting.md."
     exit "$status"
   fi
   if ! grep -qiE "$TRANSIENT" "$LOG"; then

@@ -447,6 +447,40 @@ would let OpenTofu build the policy around a credential the caller does not
 hold, and the caller would get Access's login redirect instead of the API,
 with nothing in any log saying why.
 
+## The Cloudflare account is out of Access service tokens
+
+```text
+Error: error creating access service token: access.api.error.org_has_exceeded_allowed_token_count (12067)
+❌ tofu apply failed (exit 1): the Cloudflare account has no room for another Access service token (error 12067); not retrying.
+```
+
+Cloudflare allows a fixed number of Access service tokens per account and counts
+those of every stack in it, plus any you created yourself. Its
+[account limits](https://developers.cloudflare.com/cloudflare-one/account-limits/)
+page names the number: 1,000 in December 2026. A running stack uses two, and a third with
+`ENABLE_FORGEJO_SERVICE_TOKEN`:
+
+| Token | Used by | Deleted by |
+|---|---|---|
+| `nexus-<domain-with-dashes>-ssh-token` | the workflows, for SSH through the tunnel | the teardown |
+| `nexus-<domain-with-dashes>-infisical-token` | the Control Plane, to read Infisical | the teardown |
+| `nexus-<domain-with-dashes>-forgejo-token` | an external management plane | Destroy All, or a spin-up on a running stack with the variable switched off. A teardown keeps it |
+
+Switching `ENABLE_FORGEJO_SERVICE_TOKEN` off while the stack is down leaves its
+token in the account: the teardown took it out of the OpenTofu state, and the next
+spin-up only looks for it while the variable is on. Delete that one by hand.
+
+**Fix:** open *Zero Trust → Access controls → Service credentials* in the Cloudflare
+dashboard and look for tokens of stacks that no longer exist, for example one whose
+OpenTofu state was lost before it was destroyed. The *Last seen* column helps, but
+it is not proof: a stack that is down has not used its token either. Delete those,
+or tear down a running stack in the same account, then run the spin-up again. It
+continues where it stopped, because OpenTofu records each resource as it creates it.
+
+Deleting a token in use cuts off whatever signs in with it, and its secret cannot be
+read again. For that reason nothing searches the account for unused tokens. The only
+one ever deleted by its name is a stack's own Forgejo token, by its Destroy All.
+
 ## A stack is enabled in the Control Plane but the deploy stops naming it
 
 The deploy now fails, with a message like:
