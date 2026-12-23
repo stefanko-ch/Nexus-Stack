@@ -3533,6 +3533,9 @@ def test_woodpecker_server_can_fail_its_healthcheck() -> None:
         "services"
     ]["woodpecker-server"]
     assert server["image"].endswith("-alpine}")
+    # A deploy sets IMAGE_WOODPECKER from services.yaml, over the default above.
+    services = yaml.safe_load((REPO_ROOT / "services.yaml").read_text())["services"]
+    assert services["woodpecker"]["image"].endswith("-alpine")
     assert server["healthcheck"]["test"][:2] == ["CMD", "wget"]
 
 
@@ -3542,5 +3545,6 @@ def test_debezium_heap_fits_its_container() -> None:
         "services"
     ]["debezium"]
     heap = next(e for e in service["environment"] if e.startswith("HEAP_OPTS="))
-    assert "-Xmx512M" in heap
+    # Java uses the last -Xmx it is given, so there must be only this one.
+    assert re.findall(r"-Xmx(\w+)", heap) == ["512M"]
     assert service["deploy"]["resources"]["limits"]["memory"] == "1g"

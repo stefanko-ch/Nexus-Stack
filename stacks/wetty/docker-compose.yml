@@ -50,7 +50,7 @@ services:
       - ${SSH_AUTH_SOCK:-/tmp/ssh-agent/agent.sock}:/ssh-agent:ro
     networks:
       - app-network
-    # Health check (using curl which is available in the image)
+    # Health check (the image has wget, but no curl)
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 30s
