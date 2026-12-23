@@ -20,6 +20,8 @@ services:
     restart: unless-stopped
     command:
       - "single_node"
+      - "--config-path"
+      - "/risingwave.toml"
       - "--prometheus-listener-addr"
       - "0.0.0.0:1250"
       - "--prometheus-endpoint"
@@ -35,10 +37,17 @@ services:
           memory: 2g
     volumes:
       - risingwave-data:/risingwave
+      - ./risingwave.toml:/risingwave.toml:ro
     networks:
       - app-network
     healthcheck:
-      test: ["CMD-SHELL", "psql -h localhost -p 4566 -U root -d dev -c 'SELECT 1' || exit 1"]
+      # The image has no psql. This sends the first message of a Postgres
+      # connection (SSLRequest) and waits for the server's one-byte answer.
+      test:
+        - "CMD"
+        - "bash"
+        - "-c"
+        - 'exec 3<>/dev/tcp/127.0.0.1/4566 && printf "\0\0\0\10\4\322\26\57" >&3 && read -r -n1 -t3 a <&3 && [ -n "$$a" ]'
       interval: 10s
       timeout: 5s
       retries: 5

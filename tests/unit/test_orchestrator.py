@@ -3558,6 +3558,27 @@ def test_phase_woodpecker_apply_partial_on_rsync_transport_error(
     assert "rsync transport" in result.detail
 
 
+def test_phase_woodpecker_apply_reads_the_stacks_own_env_file(
+    woodpecker_enabled: Orchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """With --env-file, Compose stops reading the stack's .env by itself.
+    Named alone, the global file left the agent secret and the OAuth
+    credentials empty, and the agent in a restart loop."""
+    orchestrator = woodpecker_enabled
+    (tmp_path / "stacks" / "woodpecker").mkdir(parents=True)
+    orchestrator.project_root = tmp_path
+    run = MagicMock()
+    monkeypatch.setattr("nexus_deploy.orchestrator._remote.rsync_to_remote", MagicMock())
+    monkeypatch.setattr("nexus_deploy.orchestrator._remote.ssh_run_script", run)
+
+    assert orchestrator._phase_woodpecker_apply(MagicMock()).status == "ok"
+    words = run.call_args.args[0].split()
+    files = [words[i + 1] for i, word in enumerate(words) if word == "--env-file"]
+    assert files == ["/opt/docker-server/stacks/.env", ".env"]
+
+
 def test_phase_woodpecker_apply_partial_on_compose_up_rc_nonzero(
     woodpecker_enabled: Orchestrator,
     monkeypatch: pytest.MonkeyPatch,

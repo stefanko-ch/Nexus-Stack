@@ -2153,6 +2153,10 @@ class Orchestrator:
                 detail=f"rsync transport ({type(exc).__name__})",
             )
 
+        # The stack's own .env is named too: once --env-file is given,
+        # Compose no longer reads it by itself, and Woodpecker then starts
+        # with an empty agent secret and empty OAuth credentials.
+        #
         # docker compose up -d. PR #533 R3 #1: use compose's
         # ``--env-file`` flag instead of ``source`` to pick up
         # IMAGE_WOODPECKER_* image versions. Compose parses the
@@ -2162,7 +2166,7 @@ class Orchestrator:
         # trigger remote command execution.
         up_script = (
             f"cd {_REMOTE_STACKS_DIR}/woodpecker "
-            f"&& docker compose --env-file {_REMOTE_STACKS_DIR}/.env up -d"
+            f"&& docker compose --env-file {_REMOTE_STACKS_DIR}/.env --env-file .env up -d"
         )
         try:
             _remote.ssh_run_script(up_script, host=self.ssh_host, check=True)

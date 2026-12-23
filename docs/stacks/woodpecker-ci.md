@@ -31,7 +31,7 @@ Woodpecker CI is a simple, container-native continuous integration engine forked
 
 | Container | Image | Purpose |
 |-----------|-------|---------|
-| `woodpecker-server` | `woodpeckerci/woodpecker-server:v3.13.0` | Web UI, API, and pipeline coordination |
+| `woodpecker-server` | `woodpeckerci/woodpecker-server:v3.13.0-alpine` | Web UI, API, and pipeline coordination |
 | `woodpecker-agent` | `woodpeckerci/woodpecker-agent:v3.13.0` | Pipeline executor (runs Docker containers) |
 
 **Authentication (auto-configured via Forgejo):**

@@ -2023,7 +2023,7 @@ services:
     website: "https://woodpecker-ci.org"
     description: "Lightweight Docker-native CI/CD engine with pipeline-as-code."
     long_description: "Woodpecker CI is a community fork of Drone CI. Define pipelines in YAML, run builds in isolated Docker containers, and integrate with Forgejo, Gitea, GitHub, and GitLab. Lightweight, fast, and designed for self-hosted environments with multi-pipeline and matrix build support."
-    image: "woodpeckerci/woodpecker-server:v3.13.0"
+    image: "woodpeckerci/woodpecker-server:v3.13.0-alpine"
     support_images:
       woodpecker-agent: "woodpeckerci/woodpecker-agent:v3.13.0"
 
