@@ -118,7 +118,7 @@ No edits to `stacks/litellm/docker-compose.yml` are required for the no-Ollama c
 
 - `litellm-db-data` volume: cost tracking history, virtual keys, model list, team / user metadata
 
-Included in the S3-persistence snapshot loop (`NEXUS_S3_PERSISTENCE=true`).
+**It does not survive a teardown.** LiteLLM is not in the R2 backup list. Models from `config.yaml.template` come back with the next spin-up; models added in the UI, virtual keys and the cost history do not. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
 
 ### Troubleshooting
 

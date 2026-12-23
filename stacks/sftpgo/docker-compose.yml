@@ -34,20 +34,12 @@
 # vfs configs (`/cloudflare_r2/`, `/hetzner_s3/` — both mounted at
 # their respective bucket roots), not in /var/lib/sftpgo.
 #
-# We therefore use a docker-named-volume rather than a bind-mount onto
-# the persistent Hetzner volume at /mnt/nexus-data/. This is deliberate:
-# - destroy-all preserves /mnt/nexus-data/ (Forgejo repos, Postgres data
-#   that genuinely need to outlive a teardown live there) but
-# - random_password.sftpgo_admin / random_password.sftpgo_user values
-#   are stable across normal `tofu apply` runs (Terraform / OpenTofu
-#   only regenerates these on resource replacement — i.e. after
-#   `tofu destroy` clears state, after a manual `tofu taint`, or after
-#   editing the resource definition). However, our `destroy-all`
-#   workflow IS exactly that "tofu destroy" path, so a destroy +
-#   initial-setup cycle DOES rotate both passwords. With a persisted
-#   SQLite, the new env-var passwords would no longer match the on-
-#   volume bcrypt hashes from the previous life → 401 forever, plus
-#   "user already exists" 400s on the user re-create.
+# We therefore use a docker-named-volume and leave it out of the R2
+# backup (`standard_targets()` in src/nexus_deploy/s3_restore.py). This is
+# deliberate: a teardown regenerates random_password.sftpgo_admin and
+# random_password.sftpgo_user, and a restored SQLite would still hold the
+# bcrypt hashes of the old ones -> 401 forever, plus "user already exists"
+# 400s on the user re-create.
 # An ephemeral docker-named-volume side-steps the whole class of state-
 # mismatch problems: every fresh apply gets a clean DB,
 # CREATE_DEFAULT_ADMIN bootstraps the admin with the current env-var

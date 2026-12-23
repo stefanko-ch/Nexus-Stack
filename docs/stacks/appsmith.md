@@ -52,6 +52,8 @@ No firewall rules or additional configuration are required.
 
 All application data (apps, datasources, configurations) is stored in the `appsmith_data` Docker volume mounted at `/appsmith-stacks` inside the container. Data persists across container restarts.
 
+**It does not survive a teardown.** Appsmith is not in the R2 backup list. Export the apps to keep them. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
+
 ### Encryption Keys
 
 Appsmith uses `APPSMITH_ENCRYPTION_PASSWORD` and `APPSMITH_ENCRYPTION_SALT` to encrypt datasource credentials at rest. These are auto-generated during deployment and stored in Infisical. **Do not change these after the first run** — doing so will render all saved datasource credentials unreadable.

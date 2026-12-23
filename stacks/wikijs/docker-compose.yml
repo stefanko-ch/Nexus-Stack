@@ -4,7 +4,7 @@
 # Access via: https://wiki.${domain}
 # A powerful open-source wiki platform with Markdown, visual editor,
 # multi-language support, and full-text search. All content is stored in
-# PostgreSQL and persists across teardown/spin-up cycles.
+# PostgreSQL, which survives a restart, not a teardown.
 #
 # SECURITY:
 # - Protected by Cloudflare Access (email OTP authentication)

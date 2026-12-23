@@ -31,3 +31,5 @@ On first access, Budibase prompts you to create an admin account. No pre-configu
 ### Persistent Data
 
 All data (apps, databases, files) is stored in the `budibase_data` Docker volume and persists across container restarts.
+
+**It does not survive a teardown.** Budibase is not in the R2 backup list. Export the apps to keep them. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).

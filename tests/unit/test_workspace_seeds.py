@@ -7,9 +7,11 @@ bytes on disk, not a reconstruction of them.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 SEEDS_DIR = Path(__file__).resolve().parents[2] / "examples" / "workspace-seeds"
 # rglob, not glob: the seeder itself walks recursively (seeder.py:170,
@@ -133,4 +135,96 @@ def test_kestra_seed_declares_no_schedule_trigger(path: Path) -> None:
         f"{path.relative_to(SEEDS_DIR)} declares a schedule trigger "
         f"({', '.join(offenders)}). Seeded flows are run manually; register a "
         f"scheduled flow through _phase_kestra_register instead."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Seeded Kestra flows must use a credential unchanged (#848)
+# ---------------------------------------------------------------------------
+
+#: Every Pebble expression or statement. Those with `secret(` in them are checked.
+_PEBBLE = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.S)
+#: The secret as it is, which is the form Kestra hides.
+_PLAIN = re.compile(r"""\{\{-?\s*secret\(\s*(['"])\w+\1\s*\)\s*-?\}\}""")
+#: SQL's own escape for a value inside a string literal. It changes a value only
+#: if that holds an apostrophe, which these two hexadecimal keys never do.
+_SQL_ESCAPED_KEY = re.compile(
+    r"""\{\{\s*secret\('R2_(ACCESS|SECRET)_KEY'\)\s*\|\s*replace\(\{"'": "''"\}\)\s*\}\}"""
+)
+#: Not credentials, so a readable value in a log gives nothing away.
+_NO_CREDENTIAL = re.compile(r"secret\('R2_(ENDPOINT|BUCKET)'\)")
+
+
+def _unmasked_secrets(text: str) -> list[str]:
+    """Expressions that may turn a credential into something Kestra does not hide.
+
+    Lists what is allowed instead of what is not: a filter is only one way to
+    change a value, next to concatenation, grouping and `{% set %}`.
+    """
+    return [
+        expression
+        for expression in _PEBBLE.findall(text)
+        if re.search(r"\bsecret\s*\(", _NO_CREDENTIAL.sub("", expression))
+        and not _PLAIN.fullmatch(expression)
+        and not _SQL_ESCAPED_KEY.fullmatch(expression)
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{ secret('R2_SECRET_KEY') }}",
+        '{{secret("TOKEN")}}',
+        "Bearer {{ secret('TOKEN') }} for {{ inputs.name | upper }}",
+        """{{ secret('R2_SECRET_KEY') | replace({"'": "''"}) }}""",
+        "{{ secret('R2_ENDPOINT') | replace({'https://': ''}) }}",
+    ],
+)
+def test_a_secret_kestra_hides_is_accepted(text: str) -> None:
+    assert not _unmasked_secrets(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{ secret('R2_SECRET_KEY') | upper }}",
+        '{{secret("TOKEN")|trim}}',
+        """{{ secret('TOKEN') | replace({"'": "''"}) }}""",
+        """{{ secret('R2_DATA_SECRET') | replace({"'": "''"}) }}""",
+        "{{ secret(inputs.name) | upper }}",
+        "{{ (secret('TOKEN')) | upper }}",
+        "{{ 'x' ~ secret('TOKEN') }}",
+        "{{ secret('R2_BUCKET') ~ secret('TOKEN') | upper }}",
+        "{% set token = secret('TOKEN') %}",
+    ],
+)
+def test_a_changed_secret_is_reported(text: str) -> None:
+    assert _unmasked_secrets(text)
+
+
+def _strings(node: object) -> list[str]:
+    """Every string in a parsed YAML document, with quoting already undone."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        return [text for value in node.values() for text in _strings(value)]
+    if isinstance(node, list):
+        return [text for value in node for text in _strings(value)]
+    return []
+
+
+def test_strings_undoes_yaml_quoting() -> None:
+    flow = yaml.safe_load('tasks:\n  - sql: "{{secret(\\"TOKEN\\")|trim}}"\n')
+    assert _unmasked_secrets("\n".join(_strings(flow))) == ['{{secret("TOKEN")|trim}}']
+
+
+@pytest.mark.parametrize("path", KESTRA_SEEDS, ids=lambda p: p.name)
+def test_kestra_seed_uses_credentials_unchanged(path: Path) -> None:
+    """Kestra masks a secret in its logs by its exact value. Changing
+    the value defeats that, and DuckDB tasks log their whole SQL."""
+    flow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    found = [item for text in _strings(flow) for item in _unmasked_secrets(text)]
+    assert not found, (
+        f"{path.relative_to(SEEDS_DIR)} changes a credential: {found}. Kestra "
+        f"would no longer hide the value in the execution log."
     )

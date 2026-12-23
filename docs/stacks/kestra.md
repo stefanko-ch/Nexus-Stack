@@ -138,6 +138,26 @@ a sibling directory that replaces the empty one only once it is complete, so a
 copy that fails halfway is retried on the next spin-up. The volume is left in
 place.
 
+### Secrets in the logs
+
+Kestra replaces a secret in the execution log with `******`, but only where the
+exact value appears. **If a filter changes the value, the log shows it in clear
+text.** Measured on Kestra 2.0.8 with a secret holding `abc'def`:
+
+| Expression in a `Log` task | Log |
+|---|---|
+| `{{ secret('X') }}` | `******` |
+| `{{ secret('X') \| trim }}`, which changes nothing here | `******` |
+| `{{ secret('X') \| replace({"'": "''"}) }}` | `abc''def` |
+
+This is not limited to `Log` tasks. The DuckDB tasks (`Query` and `Queries`)
+write the finished SQL to the log at level `DEBUG`, and a syntax error repeats
+the SQL at level `ERROR`. So a changed secret inside the SQL is readable there
+too, for anyone who can open the execution.
+
+Store the secret in Infisical in the form the flow needs, so that no filter is
+necessary.
+
 ### Authentication & RBAC
 
 | Layer | What it does |
