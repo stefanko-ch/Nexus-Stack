@@ -1,0 +1,42 @@
+# Secret scanning, run by the gitleaks hook in .pre-commit-config.yaml.
+#
+# All of gitleaks' own rules apply. The exceptions below cover what they
+# report here that is not a secret. Each one names the rule it relaxes, so a
+# token in a format gitleaks knows (GitHub, AWS, a private key, ...) is still
+# reported in every one of these places.
+#
+# When the hook stops a commit: a real secret has to go out of the commit, and
+# be replaced if it was ever pushed. For a harmless value, prefer a value that
+# does not look like a key, then a `gitleaks:allow` comment on its line, and
+# only then an entry here.
+title = "Nexus-Stack"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+# Only values that show they are made up, not the whole directory: a Hetzner
+# token has no prefix of its own, so this rule is the one that would catch it.
+# Put `CANARY`, `123456789`, `abcdef` or `a1b2c3d4` into a new test credential.
+description = "Test credentials that are visibly made up, and variable names without a value"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/''']
+regexes = ['''(?i)canary|123456789|abcdef|a1b2c3d4''', '''^[A-Z_]+=$''']
+
+[[allowlists]]
+# Written out in full. A pattern for any address would also let a token in the
+# path of one through.
+description = "Addresses of the stacks' own services"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = [
+    '''^apicurio-db:5432/apicurio\s?$''',
+    '''^keycloak-db:5432/keycloak\s?$''',
+    '''^apicurio:8080/apis/ccompat/v7/subjects\s?$''',
+]
+
+[[allowlists]]
+description = "The placeholder in a comment about curl -u"
+targetRules = ["curl-auth-user"]
+regexes = ['''^user:secret$''']

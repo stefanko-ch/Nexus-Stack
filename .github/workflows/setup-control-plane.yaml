@@ -809,8 +809,10 @@ jobs:
             CREATE_HTTP=$(echo "$CREATE_RESPONSE" | tail -n1)
             CREATE_BODY=$(echo "$CREATE_RESPONSE" | sed '$d')
             if [ "$CREATE_HTTP" != "200" ] || ! echo "$CREATE_BODY" | jq -e '.success == true' >/dev/null 2>&1; then
-              echo "❌ Failed to create R2 state bucket (HTTP $CREATE_HTTP)"
-              echo "$CREATE_BODY" | jq -r '.errors[0].message // "unknown"' 2>/dev/null
+              if ! CREATE_ERROR=$(printf '%s' "$CREATE_BODY" | jq -er '.errors[0].message | if (. // "") == "" then "no error message in the response" else . end' 2>/dev/null); then
+                CREATE_ERROR="the response was empty or not JSON"
+              fi
+              echo "❌ Failed to create R2 state bucket (HTTP $CREATE_HTTP): $CREATE_ERROR"
               exit 1
             fi
             echo "✅ R2 state bucket created: $BUCKET_NAME"
@@ -1269,7 +1271,10 @@ jobs:
             if echo "$CREATE_BODY" | jq -e '.success == true' >/dev/null 2>&1; then
               echo "  ✅ Data bucket created"
             else
-              echo "  ❌ Failed to create data bucket: $(echo "$CREATE_BODY" | jq -r '.errors[0].message // "unknown"')"
+              if ! CREATE_ERROR=$(printf '%s' "$CREATE_BODY" | jq -er '.errors[0].message | if (. // "") == "" then "no error message in the response" else . end' 2>/dev/null); then
+                CREATE_ERROR="the response was empty or not JSON"
+              fi
+              echo "  ❌ Failed to create data bucket: $CREATE_ERROR"
               exit 1
             fi
           else
@@ -1388,7 +1393,10 @@ jobs:
             if echo "$CREATE_BODY" | jq -e '.success == true' >/dev/null 2>&1; then
               echo "  ✅ Persistence bucket created"
             else
-              echo "  ❌ Failed to create persistence bucket: $(echo "$CREATE_BODY" | jq -r '.errors[0].message // "unknown"')"
+              if ! CREATE_ERROR=$(printf '%s' "$CREATE_BODY" | jq -er '.errors[0].message | if (. // "") == "" then "no error message in the response" else . end' 2>/dev/null); then
+                CREATE_ERROR="the response was empty or not JSON"
+              fi
+              echo "  ❌ Failed to create persistence bucket: $CREATE_ERROR"
               exit 1
             fi
           else

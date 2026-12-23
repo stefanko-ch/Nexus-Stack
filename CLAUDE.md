@@ -597,7 +597,7 @@ which tofu cloudflared docker
 ### Pre-commit hooks (REQUIRED before Python edits)
 
 The repo ships a `.pre-commit-config.yaml` that runs `ruff format`,
-`ruff check`, `mypy`, `shellcheck`, and `actionlint` on every commit.
+`ruff check`, `mypy`, `shellcheck`, `actionlint`, and `gitleaks` on every commit.
 **The hook is not active until installed locally** — fresh clones don't
 get it automatically. Without it, formatter drift (e.g. long f-strings, set
 comprehensions) lands on the branch, then CI fails on the `ruff format
@@ -635,6 +635,11 @@ If a commit must skip a hook (rare, document why):
 ```bash
 SKIP=ruff-format git commit -m "..."
 ```
+
+**When `gitleaks` stops a commit**, treat the finding as real until you have
+looked at it. Remove a real secret from the commit, and replace it if it was
+ever pushed. For a harmless value, `.gitleaks.toml` says how to except it. Never
+`SKIP=gitleaks`.
 
 ### Test Infrastructure Changes
 ```bash

@@ -39,13 +39,15 @@ The panel re-polls automatically every few seconds, so you can keep it open whil
 Spin-up and teardown used to be a black box: a spinner and "this usually takes 5-10 minutes". While one runs you now get a progress bar with the step it is on:
 
 ```text
-◐  Spin Up is running                                      2m 14s   View in GitHub
+◐  Spin Up is running                                      2m 14s   View run
    Step 19 of 37: Deploy stacks
    ████████████████░░░░░░░░░░░░░░░░
    ▸ Details
 ```
 
-**Step N of M** counts the steps GitHub actually reports for this run, which is more than the workflow file declares — the runner adds its own `Set up job`, a `Post …` step for each action that has cleanup, and `Complete job`. They are counted and shown greyed out, so the numbers match what you see if you click **View in GitHub**. The list is read live: a step added to a workflow later appears here on its own, and the total can grow mid-run.
+**Step N of M** counts the steps GitHub actually reports for this run, which is more than the workflow file declares — the runner adds its own `Set up job`, a `Post …` step for each action that has cleanup, and `Complete job`. They are counted and shown greyed out, so the numbers match what you see if you click **View run**. The list is read live: a step added to a workflow later appears here on its own, and the total can grow mid-run.
+
+If your stack runs from a Forgejo fork there is no step list, because the Forgejo version this supports does not report one. You see *Running — step details are unavailable right now* and a sliding bar.
 
 **Details** expands the full list, the same one GitHub shows:
 
@@ -61,7 +63,7 @@ Each step shows how long it took, and its name links to that step in the GitHub 
 
 Two states worth recognising:
 
-- **"Dispatched — waiting for GitHub to start the run"** — the click landed, but GitHub has not created the run yet. This takes a few seconds. The buttons stay disabled throughout, so a second click cannot start a second run.
+- **"Dispatched — waiting for the run to start"** — the click landed, but the run does not exist yet. This takes a few seconds. The buttons stay disabled throughout, so a second click cannot start a second run.
 - **A sliding bar instead of a percentage** — the run is queued for a runner, or a job has not reported its steps yet. There is nothing to count, so nothing is claimed.
 
 When a run finishes the bar reports the outcome, and the two outcomes are treated differently on purpose:
