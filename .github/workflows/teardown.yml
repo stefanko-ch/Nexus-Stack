@@ -431,8 +431,8 @@ jobs:
             echo "✅ Firewall rules reset - all ports closed for next Spin Up"
           else
             FAILED=1
-            FW_ERR=$(tr '\n\r' '  ' < /tmp/d1-firewall.err 2>/dev/null | head -c 300)
-            echo "::error title=firewall-reset::Could not reset the firewall rules in D1. Ports enabled before this teardown will be reopened on the next spin-up. wrangler stderr: ${FW_ERR:-(no output)}"
+            FW_ERR=$(head -c 300 /tmp/d1-firewall.err 2>/dev/null | tr '\n\r' '  ')
+            echo "::error title=firewall-reset::Could not reset the firewall rules in D1. Ports enabled before this teardown may be reopened on the next spin-up. wrangler stderr: ${FW_ERR:-(no output)}"
             echo ""
             echo "NOTE: the infrastructure teardown itself already completed. Do NOT"
             echo "      re-run this workflow to fix this. What failed is the D1 write"
@@ -447,7 +447,7 @@ jobs:
             echo "✅ Teardown timestamp written to D1"
           else
             FAILED=1
-            echo "::error title=teardown-timestamp::Could not write the teardown timestamp to D1. The infrastructure teardown itself already completed; the Control Plane shows an outdated time for it."
+            echo "::error title=teardown-timestamp::Could not write the teardown timestamp to D1. The infrastructure teardown itself already completed; the Control Plane may show an outdated time for it."
           fi
 
           # Non-zero on purpose. A green teardown asserts "all ports closed";

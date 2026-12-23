@@ -31,7 +31,7 @@ def _run(tmp_path: Path, failing: str = "nothing") -> tuple[subprocess.Completed
     npx = bin_dir / "npx"
     npx.write_text(
         f'#!/bin/bash\necho "$*" >> "{calls}"\n'
-        f'case "$*" in *"{failing}"*) echo "d1 unavailable" >&2; exit 1 ;; esac\n'
+        f'case "$*" in *"{failing}"*) echo "d1 unavailable" >&2; seq 100000 >&2; exit 1 ;; esac\n'
     )
     # An unreadable control-plane state must not matter to this step.
     tofu = bin_dir / "tofu"
@@ -39,7 +39,7 @@ def _run(tmp_path: Path, failing: str = "nothing") -> tuple[subprocess.Completed
     for fake in (npx, tofu):
         fake.chmod(0o755)
     result = subprocess.run(
-        ["bash", "-e", "-c", RESET["run"]],
+        ["bash", "-e", "-o", "pipefail", "-c", RESET["run"]],
         cwd=tmp_path,
         env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "DOMAIN": "lab.example.com"},
         capture_output=True,
