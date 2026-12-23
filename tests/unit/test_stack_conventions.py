@@ -3499,3 +3499,38 @@ def test_starrocks_start_script_handles_the_first_start() -> None:
     # The memory caps the 16 GB server depends on.
     assert "-Xmx2048m" in script
     assert "mem_limit = 3G" in script
+
+
+@pytest.mark.parametrize(
+    ("stack", "service", "missing"),
+    [
+        ("akhq", "akhq", {"wget"}),
+        ("debezium", "debezium", {"wget"}),
+        ("hedgedoc", "hedgedoc", {"wget", "curl"}),
+        ("lakefs", "lakefs", {"curl"}),
+        ("n8n", "n8n", {"curl"}),
+        ("risingwave", "risingwave", {"psql", "wget"}),
+        ("seaweedfs", "seaweedfs", {"curl"}),
+        ("uptime-kuma", "uptime-kuma", {"wget"}),
+        ("wetty", "wetty", {"curl"}),
+        ("woodpecker", "woodpecker-server", {"CMD-SHELL", "sh", "wget", "curl"}),
+    ],
+)
+def test_healthcheck_calls_nothing_the_image_lacks(
+    stack: str, service: str, missing: set[str]
+) -> None:
+    """These images do not contain these programs, so a check that calls one
+    fails every time. For Woodpecker that kept the agent from ever starting."""
+    compose = yaml.safe_load((STACKS_DIR / stack / "docker-compose.yml").read_text())
+    test = compose["services"][service]["healthcheck"]["test"]
+    assert not missing & set(re.findall(r"[\w-]+", " ".join(test)))
+
+
+def test_debezium_heap_fits_its_container() -> None:
+    """The image's default is -Xmx2G, which got the container killed."""
+    service = yaml.safe_load((STACKS_DIR / "debezium" / "docker-compose.yml").read_text())[
+        "services"
+    ]["debezium"]
+    heap = next(e for e in service["environment"] if e.startswith("HEAP_OPTS="))
+    assert "-Xmx512M" in heap
+    assert service["deploy"]["resources"]["limits"]["memory"] == "1g"

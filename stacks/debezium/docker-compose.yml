@@ -30,14 +30,17 @@ services:
       - STATUS_STORAGE_REPLICATION_FACTOR=1
       - KEY_CONVERTER_SCHEMAS_ENABLE=false
       - VALUE_CONVERTER_SCHEMAS_ENABLE=false
+      # The image allows Java 2 GB, more than this container has: it was killed
+      # while loading its plugins, on every start.
+      - HEAP_OPTS=-Xms256M -Xmx512M
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 1g
     networks:
       - app-network
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/connectors || exit 1"]
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8083/connectors"]
       interval: 30s
       timeout: 10s
       retries: 3
