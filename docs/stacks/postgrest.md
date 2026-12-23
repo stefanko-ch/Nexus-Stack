@@ -6,7 +6,7 @@ title: "PostgREST"
 
 # PostgREST — Auto-generated REST API for any Postgres schema
 
-> **Every table in `public` is readable.** Whoever gets past Cloudflare Access, and every container on `app-network`, can read all tables in the `public` schema of the shared `postgres` stack through this API. They cannot change anything. [What a request without a token may do](#what-a-request-without-a-token-may-do) shows how to allow writes or keep a table private.
+> **Every table in `public` is readable.** Whoever gets past Cloudflare Access, and every container on `app-network`, can read all tables in the `public` schema of the shared `postgres` stack through this API. They cannot change a table. [What a request without a token may do](#what-a-request-without-a-token-may-do) shows how to allow writes or keep a table private.
 
 PostgREST turns any Postgres database into a fully-featured REST API by introspecting its schema. Tables, views, and stored functions become endpoints with built-in filtering, ordering, pagination, embedded resources, and content negotiation (JSON, CSV). Zero schema definitions on the PostgREST side — the API surface **is** the database surface.
 
@@ -101,7 +101,13 @@ ALTER TABLE public.my_table SET SCHEMA private;
 
 `REVOKE SELECT ON public.my_table FROM web_anon` also works, but only until the next teardown.
 
-**A teardown resets these rights.** The backup of the shared database holds the tables and their rows, not who may access them. After the next spin-up `web_anon` can read everything in `public` again and write nothing, so run your `GRANT`s again. A spin-up on a running server leaves them alone.
+**Functions are open to everyone.** Postgres lets every role call a new function, and PostgREST serves it at `/rpc/<name>`. It normally runs with the rights of `web_anon`, so it can only read too. One declared `SECURITY DEFINER` runs with the rights of its owner, usually `nexus-postgres`, and can change anything. Restrict such a function:
+
+```sql
+REVOKE EXECUTE ON FUNCTION public.my_function FROM PUBLIC;
+```
+
+**A teardown resets these rights.** The backup of the shared database holds the tables and their rows, not who may access them. After the next spin-up `web_anon` can read everything in `public` again and write nothing, so run your `GRANT`s and `REVOKE`s again. A spin-up on a running server leaves them alone.
 
 If you add a schema to `PGRST_DB_SCHEMAS`, grant `web_anon` access to it yourself.
 

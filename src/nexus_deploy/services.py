@@ -1812,11 +1812,11 @@ def render_postgrest_hook(config: NexusConfig, env: BootstrapEnv) -> str:
     database is dropped and restored after compose-up, with ``--no-acl``, so
     rights granted earlier would be gone.
 
-    The rights are given once per database. A default-privileges entry for
-    ``web_anon`` marks that it happened, and a later run leaves the rights as
-    the operator set them. Role, rights and marker are one transaction. After
-    a teardown neither role nor marker exists, so a restored database gets
-    the initial rights again.
+    The rights are given once per database, and a later run leaves them as the
+    operator set them. The marker is a comment on the role with the OID of the
+    database: a restore recreates the database under a new OID, and a dump
+    contains no comments on roles. The rights themselves cannot be the marker,
+    because an operator may revoke them all. Everything is one transaction.
 
     ``NOTIFY pgrst`` makes a PostgREST that started before the restore read
     the restored tables.
@@ -1846,14 +1846,15 @@ SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'web_anon') AS no_role \
 \if :no_role
 CREATE ROLE web_anon NOLOGIN;
 \endif
-SELECT NOT EXISTS (
-  SELECT FROM pg_default_acl d, aclexplode(d.defaclacl) a
-  WHERE a.grantee = 'web_anon'::regrole
-) AS first_time \gset
+SELECT 'nexus-stack: initial rights given in database ' || oid AS marker
+  FROM pg_database WHERE datname = current_database() \gset
+SELECT shobj_description('web_anon'::regrole, 'pg_authid')
+  IS DISTINCT FROM :'marker' AS first_time \gset
 \if :first_time
 GRANT USAGE ON SCHEMA public TO web_anon;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO web_anon;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO web_anon;
+COMMENT ON ROLE web_anon IS :'marker';
 \endif
 NOTIFY pgrst, 'reload schema';
 COMMIT;

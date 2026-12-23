@@ -3753,6 +3753,14 @@ def test_postgrest_role_can_only_read(tmp_path: Path) -> None:
     assert sql.index("BEGIN;") < sql.index("CREATE ROLE") < sql.index("COMMIT;")
 
 
+def test_postgrest_marker_is_not_one_of_the_rights(tmp_path: Path) -> None:
+    """An operator who revokes every right must not get them back on a re-run."""
+    _, sql = _run_postgrest_hook(tmp_path)
+    assert "pg_default_acl" not in sql
+    given = sql[sql.index("\\if :first_time") :]
+    assert "COMMENT ON ROLE web_anon IS :'marker';" in given[: given.index("\\endif")]
+
+
 def test_postgrest_does_not_default_to_the_superuser() -> None:
     compose = yaml.safe_load(
         (Path(__file__).resolve().parents[2] / "stacks/postgrest/docker-compose.yml").read_text()
