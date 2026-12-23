@@ -464,7 +464,11 @@ page names the number: 1,000 in December 2026. A running stack uses two, and a t
 |---|---|---|
 | `nexus-<domain-with-dashes>-ssh-token` | the workflows, for SSH through the tunnel | the teardown |
 | `nexus-<domain-with-dashes>-infisical-token` | the Control Plane, to read Infisical | the teardown |
-| `nexus-<domain-with-dashes>-forgejo-token` | an external management plane | only Destroy All; it is kept across a teardown |
+| `nexus-<domain-with-dashes>-forgejo-token` | an external management plane | Destroy All, or a spin-up on a running stack with the variable switched off. A teardown keeps it |
+
+Switching `ENABLE_FORGEJO_SERVICE_TOKEN` off while the stack is down leaves its
+token in the account: the teardown took it out of the OpenTofu state, and the next
+spin-up only looks for it while the variable is on. Delete that one by hand.
 
 **Fix:** open *Zero Trust → Access controls → Service credentials* in the Cloudflare
 dashboard and look for tokens of stacks that no longer exist, for example one whose
@@ -474,7 +478,8 @@ or tear down a running stack in the same account, then run the spin-up again. It
 continues where it stopped, because OpenTofu records each resource as it creates it.
 
 Deleting a token in use cuts off whatever signs in with it, and its secret cannot be
-read again. Nothing deletes tokens by name automatically for that reason.
+read again. For that reason nothing searches the account for unused tokens. The only
+one ever deleted by its name is a stack's own Forgejo token, by its Destroy All.
 
 ## A stack is enabled in the Control Plane but the deploy stops naming it
 

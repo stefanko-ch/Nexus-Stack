@@ -138,9 +138,10 @@ def test_the_service_token_limit_names_the_way_out(tmp_path: Path) -> None:
     assert "no room for another Access service token (error 12067)" in result.stdout
     assert "not on a network error" not in result.stdout
     heading = "The Cloudflare account is out of Access service tokens"
-    assert heading in result.stdout
-    guide = REPO_ROOT / "docs" / "admin-guides" / "troubleshooting.md"
-    assert f"\n## {heading}\n" in guide.read_text()
+    guide = "docs/admin-guides/troubleshooting.md"
+    assert f"See '{heading}' in {guide}." in result.stdout
+    assert f"\n## {heading}\n" in (REPO_ROOT / guide).read_text()
+    assert "Delete tokens nobody uses under Zero Trust" in result.stdout
 
 
 def test_a_configuration_error_does_not_mention_the_token_limit(tmp_path: Path) -> None:
