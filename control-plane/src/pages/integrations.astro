@@ -25,7 +25,7 @@ import Layout from '../layouts/Layout.astro';
   <div class="databricks-sync-panel">
     <div class="databricks-sync-text">
       <strong>Sync to Databricks</strong>
-      <p>Mirrors every secret from the <a href="/secrets">Secrets page</a> into the Databricks <code>nexus</code> scope using keys like <code>postgres/POSTGRES_USERNAME</code>. Stale keys removed automatically. Configure the workspace host &amp; token above first.</p>
+      <p>Mirrors every secret from the <a href="/secrets">Secrets page</a> into the Databricks <code>nexus</code> scope using keys like <code>postgres/POSTGRES_USERNAME</code>. Removes keys that are no longer in Infisical; if a whole folder is missing, it asks first. Configure the workspace host &amp; token above first.</p>
       <p class="databricks-last-sync" id="databricks-last-sync"></p>
     </div>
     <button class="databricks-sync-btn" id="btn-sync-databricks" disabled>
@@ -212,6 +212,33 @@ import Layout from '../layouts/Layout.astro';
     margin-bottom: 0.2rem;
   }
 
+  /* Rendered by script, so Astro's scoping attribute is not on them. */
+  :global(.databricks-held) {
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  :global(.databricks-held-row) {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-top: 0.4rem;
+  }
+
+  :global(.databricks-held-row button) {
+    background: none;
+    border: 1px solid #ff6060;
+    color: #ff6060;
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+    cursor: pointer;
+  }
+
+  :global(.databricks-held-row button:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
   .coming-soon {
     color: var(--text-muted);
     font-size: 0.85rem;
@@ -244,7 +271,7 @@ import Layout from '../layouts/Layout.astro';
         // hoisted at parse time.
         const btn = document.getElementById('btn-sync-databricks');
         if (btn) {
-          btn.disabled = !data.configured;
+          btn.disabled = dbxSyncing || !data.configured;
           btn.title = data.configured ? '' : 'Configure Databricks host and token above first';
         }
       }
@@ -309,6 +336,8 @@ import Layout from '../layouts/Layout.astro';
 
   const dbxBtn = document.getElementById('btn-sync-databricks');
   const dbxLast = document.getElementById('databricks-last-sync');
+  // One sync at a time, whichever button starts it.
+  let dbxSyncing = false;
 
   function formatLastSync(data) {
     // Gate on `status` not `success` — POST returns success:false for any run
@@ -335,7 +364,7 @@ import Layout from '../layouts/Layout.astro';
 
     // Wipe and re-render the auxiliary blocks (failures + warnings) so they
     // can't stack across consecutive syncs.
-    document.querySelectorAll('.databricks-failed-details, .databricks-warnings-details').forEach(function(el) { el.remove(); });
+    document.querySelectorAll('.databricks-failed-details, .databricks-warnings-details, .databricks-held').forEach(function(el) { el.remove(); });
 
     if (data && Array.isArray(data.failed) && data.failed.length > 0) {
       const details = document.createElement('details');
@@ -360,6 +389,34 @@ import Layout from '../layouts/Layout.astro';
       details.innerHTML = html;
       dbxLast.parentElement.appendChild(details);
     }
+
+    renderHeldFolders(data && data.heldFolders, data && data.workspace);
+  }
+
+  // Folders the last sync kept because Infisical did not return them.
+  function renderHeldFolders(folders, workspace) {
+    if (!dbxLast || !Array.isArray(folders) || folders.length === 0) return;
+    const box = document.createElement('div');
+    box.className = 'databricks-held';
+    const intro = document.createElement('p');
+    intro.textContent = 'Infisical did not return these folders, so their keys were kept in Databricks. ' +
+      'Remove a folder only if its stack is really gone: a folder the token cannot read is missing too.';
+    box.appendChild(intro);
+    folders.forEach(function(f) {
+      const row = document.createElement('div');
+      row.className = 'databricks-held-row';
+      const name = document.createElement('span');
+      name.textContent = f.name + ' (' + f.keys + (f.keys === 1 ? ' key)' : ' keys)');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Remove from Databricks';
+      btn.disabled = dbxSyncing;
+      btn.setAttribute('aria-label', 'Remove ' + f.name + ' from Databricks');
+      btn.addEventListener('click', function() { syncDatabricks([f.name], workspace); });
+      row.append(name, btn);
+      box.appendChild(row);
+    });
+    dbxLast.parentElement.appendChild(box);
   }
 
   async function refreshDatabricksConfig() {
@@ -369,7 +426,7 @@ import Layout from '../layouts/Layout.astro';
       const ct = cfgRes.headers.get('content-type') || '';
       if (ct.includes('application/json')) {
         const cfg = await cfgRes.json();
-        dbxBtn.disabled = !(cfg.success && cfg.configured);
+        dbxBtn.disabled = dbxSyncing || !(cfg.success && cfg.configured);
         dbxBtn.title = cfg.configured ? '' : 'Configure Databricks host and token above first';
       }
     } catch {
@@ -390,23 +447,39 @@ import Layout from '../layouts/Layout.astro';
     } catch { /* leave panel empty on transient error */ }
   }
 
-  async function syncDatabricks() {
-    if (!dbxBtn) return;
+  // One sync is several POSTs: each handles as many keys as one Pages
+  // Function invocation may, and `next` says where to go on.
+  async function syncDatabricks(removeFolders, workspace) {
+    if (!dbxBtn || dbxSyncing) return;
+    dbxSyncing = true;
     const originalHTML = dbxBtn.innerHTML;
     dbxBtn.disabled = true;
+    document.querySelectorAll('.databricks-held button').forEach(function(b) { b.disabled = true; });
     dbxBtn.innerHTML = '<span class="spinner"></span><span class="label">Syncing&hellip;</span>';
+    const label = dbxBtn.querySelector('.label');
+    let body = { removeFolders: removeFolders || [], workspace: workspace };
     try {
-      const res = await fetch('/api/databricks-sync', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) {
-        if (typeof showToast === 'function') showToast('Session expired — please refresh the page', 'error');
-        return;
-      }
-      const data = await res.json();
+      let data;
+      do {
+        const res = await fetch('/api/databricks-sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) {
+          if (typeof showToast === 'function') showToast('Session expired — please refresh the page', 'error');
+          return;
+        }
+        data = await res.json();
+        if (data.next) {
+          body = { next: data.next };
+          label.textContent = data.next.phase === 'put'
+            ? 'Syncing ' + data.upserted + '/' + data.total
+            : 'Cleaning up…';
+        }
+      } while (data.next);
       renderLastSync(data);
       if (typeof showToast === 'function') {
         const toastType = data.success ? 'success' : 'error';
@@ -414,15 +487,17 @@ import Layout from '../layouts/Layout.astro';
         showToast(toastMsg, toastType);
       }
     } catch (e) {
-      if (typeof showToast === 'function') showToast('Failed to trigger sync', 'error');
+      if (typeof showToast === 'function') showToast('The sync was interrupted — click Sync Now to run it again', 'error');
     } finally {
+      dbxSyncing = false;
       dbxBtn.innerHTML = originalHTML;
+      document.querySelectorAll('.databricks-held button').forEach(function(b) { b.disabled = false; });
       refreshDatabricksConfig();
     }
   }
 
   if (dbxBtn) {
-    dbxBtn.addEventListener('click', syncDatabricks);
+    dbxBtn.addEventListener('click', function() { syncDatabricks(); });
     loadLastSync();
   }
 </script>

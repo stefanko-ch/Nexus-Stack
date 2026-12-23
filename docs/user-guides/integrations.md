@@ -21,7 +21,13 @@ Don't have a Databricks account yet? [Register for free](https://login.databrick
 
 Currently only secrets are synced:
 
-- **Secrets → Databricks secret scope.** Every Infisical secret is mirrored into a scope named `nexus`. The sync is triggered manually — click **Sync Now** in the **Sync to Databricks** panel on the Integrations page whenever you want the scope to reflect the latest Infisical state.
+- **Secrets → Databricks secret scope.** Every Infisical secret is mirrored into a scope named `nexus`. The sync is triggered manually — click **Sync Now** in the **Sync to Databricks** panel on the Integrations page whenever you want the scope to reflect the latest Infisical state. Keep the page open until it has finished: the sync works through the keys in portions, and the page starts each one. If it was interrupted, click **Sync Now** again.
+
+### When a folder is missing
+
+A key that was removed from a folder in Infisical is removed from Databricks as well. When a **whole folder** is missing, the sync keeps its keys. The stack may be gone, but it is also possible that the token cannot read the folder, and Infisical does not say which.
+
+The panel then lists each missing folder with the number of keys it kept. Click **Remove from Databricks** next to a folder if its stack is really gone. That runs a sync which also deletes this folder's keys. If the folder is back in Infisical by then, nothing in it is lost.
 
 ### Key naming
 
@@ -36,6 +42,8 @@ Inside the `nexus` scope, every key is prefixed with its Infisical folder: `<fol
 
 This matches the folder view on the Control Plane's Secrets page exactly, so whatever you can see there is also what the sync pushes.
 
+Databricks documents only letters, digits, `-`, `_` and `.` for a secret key. A key with `/` worked in every call when we tried it on a real workspace in December 2026, so the names stay as they are, but Databricks does not promise it.
+
 > **Why `FORGEJO_REPO_URL_PUBLIC` and not `FORGEJO_REPO_URL`:** there are two
 > clone URLs for the same repository. The one published here goes through
 > `git.<domain>`, the only endpoint reachable without a Cloudflare Access
@@ -47,9 +55,9 @@ This matches the folder view on the Control Plane's Secrets page exactly, so wha
 
 ### Drift cleanup
 
-Each sync run computes the diff between Infisical and the `nexus` scope and **deletes** any scope keys that are no longer present in Infisical. That keeps the scope tidy and — on first run after upgrading from 0.51.x or earlier — removes the legacy flat keys (`grafana_admin_password`, `admin_email`, …) that older versions wrote.
+Each sync run computes the diff between Infisical and the `nexus` scope and **deletes** the scope keys that were removed from a folder in Infisical, and keys without a folder. The keys of a folder that is missing altogether are kept until you remove them, see [When a folder is missing](#when-a-folder-is-missing). That keeps the scope tidy and — on first run after upgrading from 0.51.x or earlier — removes the legacy flat keys (`grafana_admin_password`, `admin_email`, …) that older versions wrote.
 
-> **The `nexus` scope is a strict mirror.** Any key you add manually in Databricks under this scope that is not also in Infisical will be deleted on the next sync. Store unrelated Databricks-only secrets in a different scope; keep `nexus` reserved for the Infisical mirror.
+> **Do not add your own keys to the `nexus` scope.** A key you add there under a folder that Infisical has, or without a folder, is deleted on the next sync. Store unrelated Databricks-only secrets in a different scope; keep `nexus` reserved for the Infisical mirror.
 
 Notebooks referencing the legacy flat names need to switch to the new `<folder>/<KEY>` convention.
 
