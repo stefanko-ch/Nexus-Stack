@@ -2398,6 +2398,12 @@ _render_fluss = _single_secret_renderer(
     "fluss_password",
     "declaring a SASL user with an empty password",
 )
+_render_pinot = _single_secret_renderer(
+    "Apache Pinot",
+    "PINOT_PASSWORD",
+    "pinot_password",
+    "declaring a login with an empty password",
+)
 
 
 def _render_baserow(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
@@ -4010,6 +4016,7 @@ _SPECS: tuple[EnvSpec, ...] = (
     EnvSpec("arcadedb", _is_enabled("arcadedb"), _render_arcadedb),
     EnvSpec("milvus", _is_enabled("milvus"), _render_milvus),
     EnvSpec("fluss", _is_enabled("fluss"), _render_fluss),
+    EnvSpec("pinot", _is_enabled("pinot"), _render_pinot),
     EnvSpec("baserow", _is_enabled("baserow"), _render_baserow),
     EnvSpec("directus", _is_enabled("directus"), _render_directus),
     EnvSpec("grist", _is_enabled("grist"), _render_grist),

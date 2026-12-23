@@ -890,6 +890,13 @@ resource "random_password" "fluss" {
   special = false
 }
 
+# Pinot basic auth: written into a properties file and an Authorization
+# header, so alphanumeric only.
+resource "random_password" "pinot" {
+  length  = 24
+  special = false
+}
+
 # Baserow, Directus, Grist, Arize Phoenix, ZenML
 # Baserow: the admin account baserow-init claims as the stack user.
 resource "random_password" "baserow_admin" {

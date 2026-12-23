@@ -59,7 +59,7 @@ a stack is marked public.
 - [Lifecycle](docs/concepts/lifecycle.md): what survives a teardown
 - [Security model](docs/concepts/security-model.md): why no port is open, and what the Firewall page changes
 
-## Stacks (163)
+## Stacks (164)
 
 [![Adminer](https://img.shields.io/badge/Adminer-34567C?logo=adminer&logoColor=white)](https://www.adminer.org)
 [![Airflow](https://img.shields.io/badge/Apache_Airflow-017CEE?logo=apacheairflow&logoColor=white)](https://airflow.apache.org)
@@ -69,6 +69,7 @@ a stack is marked public.
 [![Apache Hop](https://img.shields.io/badge/Apache_Hop-3A6EA5?logo=apache&logoColor=white)](https://hop.apache.org)
 [![Apache Kafka](https://img.shields.io/badge/Apache_Kafka-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org)
 [![Apache NiFi](https://img.shields.io/badge/Apache_NiFi-728E9B?logo=apachenifi&logoColor=white)](https://nifi.apache.org)
+[![Apache Pinot](https://img.shields.io/badge/Apache_Pinot-C0234E?logo=apache&logoColor=white)](https://pinot.apache.org)
 [![Apicurio](https://img.shields.io/badge/Apicurio-CE1126?logoColor=white)](https://www.apicur.io/registry/)
 [![Appsmith](https://img.shields.io/badge/Appsmith-F86A2E?logo=appsmith&logoColor=white)](https://appsmith.com)
 [![ArcadeDB](https://img.shields.io/badge/ArcadeDB-2E7D32?logoColor=white)](https://arcadedb.com)

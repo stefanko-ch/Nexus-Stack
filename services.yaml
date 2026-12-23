@@ -1566,6 +1566,19 @@ services:
     long_description: "PostgREST is a standalone web server that turns any Postgres database into a fully-featured REST API. It introspects the schema (tables, views, functions) and exposes them with rich query semantics — filtering (?col=eq.x), pagination, ordering, embedded resources, and content negotiation (JSON, CSV). The OpenAPI spec is auto-generated at the root, so you can drop it into Hoppscotch or any Swagger UI without writing a line of YAML. Points at the shared `postgres` stack on app-network, so any tables you create via CloudBeaver / pgAdmin / psql become an API instantly. JWT-based auth on the PostgREST side, gated by Cloudflare Access at the edge."
     image: "postgrest/postgrest:v14.12"
 
+  pinot:
+    subdomain: "pinot"
+    # Host 8149 → the controller's 9000 inside the container.
+    port: 8149
+    public: false
+    category: "databases"
+    website: "https://pinot.apache.org"
+    description: "Real-time analytics database that reads Kafka and Redpanda topics directly and answers SQL on fresh events."
+    long_description: "Apache Pinot is a columnar OLAP database for analytics on event streams. A table points at a Kafka or Redpanda topic, and an event can be queried with SQL seconds after it was produced, without a separate loading job. LinkedIn and Uber use it behind user-facing dashboards. The web UI has a query console and manages schemas and tables. Together with redpanda and redpanda-datagen it makes a complete streaming exercise. This stack runs controller, broker, server and minion in one container next to ZooKeeper, capped at 2.5 GB together. Log in as nexus-pinot (Infisical folder `pinot`). Data in Docker volumes, which survive a restart, not a teardown."
+    image: "apachepinot/pinot:1.6.1"
+    support_images:
+      pinot-zookeeper: "zookeeper:3.9.4"
+
   planka:
     subdomain: "planka"
     port: 1337

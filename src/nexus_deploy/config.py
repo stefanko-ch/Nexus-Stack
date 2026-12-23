@@ -174,6 +174,7 @@ _FIELDS: tuple[tuple[str, str, str], ...] = (
     ("MILVUS_PASS", "milvus_password", ""),
     ("MILVUS_ROOT_PASS", "milvus_root_password", ""),
     ("FLUSS_PASS", "fluss_password", ""),
+    ("PINOT_PASS", "pinot_password", ""),
     ("BASEROW_ADMIN_PASS", "baserow_admin_password", ""),
     ("DIRECTUS_SECRET", "directus_secret", ""),
     ("DIRECTUS_ADMIN_PASS", "directus_admin_password", ""),
@@ -427,6 +428,7 @@ class NexusConfig(BaseModel):
     milvus_password: str | None = None
     milvus_root_password: str | None = None
     fluss_password: str | None = None
+    pinot_password: str | None = None
     baserow_admin_password: str | None = None
     directus_secret: str | None = None
     directus_admin_password: str | None = None
