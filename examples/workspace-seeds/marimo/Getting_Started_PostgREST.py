@@ -82,15 +82,18 @@ def _(mo):
             ('Streaming Systems', 'Akidau et al.', 2018, TRUE),
             ('SQL Performance Explained', 'Winand', 2012, TRUE)
         ON CONFLICT DO NOTHING;
+
+        -- Requests without a token may only read. Sections 3 and 4 write,
+        -- so allow that for this one table.
+        GRANT INSERT, UPDATE, DELETE ON demo_books TO web_anon;
+        GRANT USAGE ON SEQUENCE demo_books_id_seq TO web_anon;
+
+        -- Tell PostgREST about the new table.
+        NOTIFY pgrst, 'reload schema';
         ```
 
-        Then signal PostgREST to refresh its schema cache (run once on the
-        nexus server, or via Portainer's exec console on the postgrest
-        container):
-
-        ```bash
-        docker exec postgrest kill -SIGUSR1 1
-        ```
+        The table survives a teardown, the two `GRANT`s do not: run them
+        again if writing answers `401`.
 
         Now restart this notebook's cells. The `demo_books` table is live.
         """
@@ -286,10 +289,10 @@ def _(mo):
         r"""
         ## Where to go next
 
-        - **Tighten the anon role.** The shipped default uses the shared-Postgres
-          superuser as `PGRST_DB_ANON_ROLE` — fine for a lab, not for multi-user
-          deployments. See the [PostgREST stack docs](https://nexus-stack.ch/docs/stacks/postgrest/#production-hardening--replace-the-superuser-anon-role)
-          for the SQL recipe to switch to a least-privilege `web_anon` role.
+        - **Decide who may do what.** Requests without a token run as the role
+          `web_anon`, which may read every table in `public`. See the
+          [PostgREST stack docs](https://nexus-stack.ch/docs/stacks/postgrest/#what-a-request-without-a-token-may-do)
+          for allowing writes and for keeping a table private.
           (This link points at the published Nexus-Stack docs site, not the
           workspace repo — the seeded notebook lives in your Forgejo workspace
           but the `docs/` tree only exists in the upstream Nexus-Stack repo.)

@@ -1802,6 +1802,84 @@ pg_ducklake_hook
 """
 
 
+def render_postgrest_hook(config: NexusConfig, env: BootstrapEnv) -> str:
+    """PostgREST: create ``web_anon``, the role for requests without a token.
+
+    It may read what is in ``public`` and change nothing. Before #646 such a
+    request ran as ``nexus-postgres``, the superuser of the shared database.
+
+    A hook and not an init container, because of when it runs: the shared
+    database is dropped and restored after compose-up, with ``--no-acl``, so
+    rights granted earlier would be gone.
+
+    The rights are given once per database, and a later run leaves them as the
+    operator set them. The marker is a comment on the role with the OID of the
+    database: a restore recreates the database under a new OID, and a dump
+    contains no comments on roles. The rights themselves cannot be the marker,
+    because an operator may revoke them all. Everything is one transaction,
+    which gives up after 30s if someone else holds a lock on a table.
+
+    ``NOTIFY pgrst`` makes a PostgREST that started before the restore read
+    the restored tables.
+    """
+    del config, env
+    return r"""
+postgrest_hook() {
+    READY=false
+    SECONDS=0
+    while [ "$SECONDS" -lt 60 ]; do
+        if docker exec postgres pg_isready -U nexus-postgres -d postgres \
+                >/dev/null 2>&1; then
+            READY=true
+            break
+        fi
+        sleep 2
+    done
+    if [ "$READY" != "true" ]; then
+        echo "  ⚠ the shared postgres stack did not answer within 60s; PostgREST needs it" >&2
+        echo "RESULT hook=postgrest status=skipped-not-ready"
+        return 0
+    fi
+    if ! OUT=$(docker exec -i postgres psql -U nexus-postgres -d postgres \
+            -X -q -v ON_ERROR_STOP=1 2>&1 <<'SQL'
+BEGIN;
+SET LOCAL lock_timeout = '30s';
+SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'web_anon') AS no_role \gset
+\if :no_role
+CREATE ROLE web_anon NOLOGIN;
+\endif
+SELECT 'nexus-stack: initial rights given in database ' || oid AS marker
+  FROM pg_database WHERE datname = current_database() \gset
+SELECT shobj_description('web_anon'::regrole, 'pg_authid')
+  IS DISTINCT FROM :'marker' AS first_time \gset
+\if :first_time
+GRANT USAGE ON SCHEMA public TO web_anon;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO web_anon;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO web_anon;
+COMMENT ON ROLE web_anon IS :'marker';
+\endif
+NOTIFY pgrst, 'reload schema';
+COMMIT;
+\echo first_time=:first_time
+SQL
+    ); then
+        echo "  ⚠ could not set up the web_anon role: ${OUT:-(no output)}" >&2
+        echo "RESULT hook=postgrest status=failed"
+        return 0
+    fi
+    case "$OUT" in
+        *first_time=t*) echo "RESULT hook=postgrest status=configured" ;;
+        *first_time=f*) echo "RESULT hook=postgrest status=already-configured" ;;
+        *)
+            echo "  ⚠ unexpected output while setting up web_anon: ${OUT:-(no output)}" >&2
+            echo "RESULT hook=postgrest status=failed"
+            ;;
+    esac
+}
+postgrest_hook
+"""
+
+
 # ---------------------------------------------------------------------------
 # Filestash (Python-side file mutation).
 #
@@ -3121,6 +3199,8 @@ _HOOK_REGISTRY: dict[str, HookRenderer] = {
     # persistent-volume deploys where the entrypoint-initdb scripts
     # only ran on first init).
     "pg-ducklake": render_pg_ducklake_hook,
+    # Creates the read-only role PostgREST uses for requests without a token.
+    "postgrest": render_postgrest_hook,
 }
 
 

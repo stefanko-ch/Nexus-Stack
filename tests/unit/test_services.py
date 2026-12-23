@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from nexus_deploy.config import NexusConfig
 from nexus_deploy.infisical import BootstrapEnv
@@ -51,6 +52,7 @@ from nexus_deploy.services import (
     render_openmetadata_hook,
     render_pg_ducklake_hook,
     render_portainer_hook,
+    render_postgrest_hook,
     render_redpanda_hook,
     render_remote_script,
     render_sftpgo_hook,
@@ -156,6 +158,8 @@ def test_supported_hooks_contains_all_specs() -> None:
         "hue",
         # Hands the master realm from `nexus-bootstrap` to the permanent admin.
         "keycloak",
+        # Creates `web_anon`, the read-only role for requests without a token.
+        "postgrest",
     }
 
 
@@ -3672,3 +3676,98 @@ def test_hue_hook_fails_on_an_unrecognisable_result(tmp_path: Path) -> None:
     message."""
     out, _, _ = _run_hue_hook(tmp_path, seed_result="something-else")
     assert "RESULT hook=hue status=failed" in out
+
+
+# ---------------------------------------------------------------------------
+# PostgREST — the read-only role for requests without a token
+# ---------------------------------------------------------------------------
+
+_FAKE_DOCKER_POSTGREST = """#!/bin/sh
+case "$*" in
+  *pg_isready*) exit "$READY_RC" ;;
+  *psql*) cat > "$FAKE_STDIN"; printf '%s\\n' "$PSQL_OUT"; exit "$PSQL_RC" ;;
+esac
+exit 9
+"""
+
+
+def _run_postgrest_hook(
+    tmp_path: Path, *, ready_rc: int = 0, psql_rc: int = 0, psql_out: str = "first_time=t"
+) -> tuple[str, str]:
+    docker = tmp_path / "docker"
+    docker.write_text(_FAKE_DOCKER_POSTGREST)
+    docker.chmod(0o755)
+    stdin_capture = tmp_path / "sql"
+    script = render_postgrest_hook(_make_config(), _make_env())
+    assert "-lt 60" in script
+    done = subprocess.run(
+        ["bash", "-s"],
+        input="set -u\n" + script.replace("-lt 60", "-lt 1") + '\necho "next hook runs"\n',
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_STDIN": str(stdin_capture),
+            "READY_RC": str(ready_rc),
+            "PSQL_RC": str(psql_rc),
+            "PSQL_OUT": psql_out,
+        },
+        check=False,
+    )
+    assert "next hook runs" in done.stdout
+    return done.stdout + done.stderr, stdin_capture.read_text() if stdin_capture.exists() else ""
+
+
+@pytest.mark.parametrize(
+    ("psql_rc", "psql_out", "status", "message"),
+    [
+        (0, "first_time=t", "configured", ""),
+        (0, "first_time=f", "already-configured", ""),
+        (3, "ERROR: permission denied", "failed", "ERROR: permission denied"),
+        # psql can fail without a word, and exit zero without the expected line.
+        (3, "", "failed", "(no output)"),
+        (0, "", "failed", "(no output)"),
+    ],
+)
+def test_postgrest_hook_reports_what_psql_did(
+    tmp_path: Path, psql_rc: int, psql_out: str, status: str, message: str
+) -> None:
+    out, _ = _run_postgrest_hook(tmp_path, psql_rc=psql_rc, psql_out=psql_out)
+    assert f"RESULT hook=postgrest status={status}\n" in out
+    assert message in out
+
+
+def test_postgrest_hook_skips_when_the_shared_postgres_is_not_there(tmp_path: Path) -> None:
+    out, sql = _run_postgrest_hook(tmp_path, ready_rc=1)
+    assert "RESULT hook=postgrest status=skipped-not-ready" in out
+    assert not sql
+
+
+def test_postgrest_role_can_only_read(tmp_path: Path) -> None:
+    """Every GRANT in the SQL is a read, and all of it is one transaction."""
+    _, sql = _run_postgrest_hook(tmp_path)
+    grants = re.findall(r"GRANT (.+?) ON", sql)
+    assert sorted(grants) == ["SELECT", "SELECT", "USAGE"]
+    assert "CREATE ROLE web_anon NOLOGIN;" in sql
+    assert sql.index("BEGIN;") < sql.index("CREATE ROLE") < sql.index("COMMIT;")
+    # A lock held by someone else must not block the deploy.
+    assert sql.index("BEGIN;") < sql.index("SET LOCAL lock_timeout") < sql.index("CREATE ROLE")
+
+
+def test_postgrest_marker_is_not_one_of_the_rights(tmp_path: Path) -> None:
+    """An operator who revokes every right must not get them back on a re-run."""
+    _, sql = _run_postgrest_hook(tmp_path)
+    assert "pg_default_acl" not in sql
+    given = sql[sql.index("\\if :first_time") :]
+    assert "COMMENT ON ROLE web_anon IS :'marker';" in given[: given.index("\\endif")]
+
+
+def test_postgrest_does_not_default_to_the_superuser() -> None:
+    compose = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "stacks/postgrest/docker-compose.yml").read_text()
+    )["services"]["postgrest"]
+    env = compose["environment"]
+    assert env["PGRST_DB_ANON_ROLE"] == "${PGRST_DB_ANON_ROLE:-web_anon}"
+    # The admin port serves /config with the database password in it.
+    assert env["PGRST_ADMIN_SERVER_HOST"] == "127.0.0.1"

@@ -6,7 +6,7 @@ title: "PostgREST"
 
 # PostgREST — Auto-generated REST API for any Postgres schema
 
-> ⚠️ **Security default — read before enabling.** The shipped configuration sets `PGRST_DB_ANON_ROLE=nexus-postgres`, the shared-Postgres **superuser**. Anyone reaching the API (gated by Cloudflare Access at the edge, but still authenticated *team members*) inherits full DB privileges — including DROP, DELETE-without-WHERE, and access to every table in every schema. This is acceptable for a single-operator lab/education setup. For multi-user or classroom deployments, **tighten this before enabling**: create a dedicated `web_anon` role with `SELECT`-only grants on the tables you want public (see the "Production hardening" section below).
+> **Tables in `public` are readable.** Whoever gets past Cloudflare Access, and every container on `app-network`, can read the tables in the `public` schema of the shared `postgres` stack through this API. They cannot change a table. [What a request without a token may do](#what-a-request-without-a-token-may-do) shows how to allow writes or keep a table private.
 
 PostgREST turns any Postgres database into a fully-featured REST API by introspecting its schema. Tables, views, and stored functions become endpoints with built-in filtering, ordering, pagination, embedded resources, and content negotiation (JSON, CSV). Zero schema definitions on the PostgREST side — the API surface **is** the database surface.
 
@@ -19,7 +19,7 @@ The auto-generated OpenAPI spec at the root (`/`) makes it trivial to explore in
 | Suggested Subdomain | `postgrest` → `https://postgrest.YOUR_DOMAIN` |
 | Public Access | No — behind Cloudflare Access (email OTP) |
 | Backing Database | The shared `postgres` stack on `app-network` |
-| Connection Role | `nexus-postgres` (the shared-Postgres superuser) |
+| Connection Role | `nexus-postgres`, switching to `web_anon` for requests without a token |
 | Default Schema | `public` |
 | Website | [postgrest.org](https://postgrest.org) |
 | Source | [GitHub](https://github.com/PostgREST/postgrest) |
@@ -43,13 +43,13 @@ The notebook hits PostgREST at the internal `http://postgrest:3000` — bypassin
 
 1. **Create your schema** in the shared `postgres` stack — via [CloudBeaver](./cloudbeaver.md), [pgAdmin](./pgadmin.md), [Adminer](./adminer.md), or `psql`. Use the `public` schema (default) or add a custom schema and update `PGRST_DB_SCHEMAS`.
 
-2. **Reload PostgREST's schema cache.** PostgREST caches the introspected schema at startup; new tables won't appear until you signal a reload. From inside the container:
+2. **Reload PostgREST's schema cache.** PostgREST caches the introspected schema at startup; new tables won't appear until you signal a reload:
 
-   ```bash
-   docker exec postgrest kill -SIGUSR1 1
+   ```sql
+   NOTIFY pgrst, 'reload schema';
    ```
 
-   …or restart the container via Portainer. (A `LISTEN`-based hot reload is configurable upstream but kept off here for simplicity.)
+   Run it on the shared `postgres`, right after creating the table. Restarting the container works too.
 
 3. **Hit the API.** Every table in the configured schema is now an endpoint:
 
@@ -60,7 +60,7 @@ The notebook hits PostgREST at the internal `http://postgrest:3000` — bypassin
    # Filter + order + paginate
    curl 'https://postgrest.YOUR_DOMAIN/my_table?col=eq.foo&order=created_at.desc&limit=10'
 
-   # Insert a row
+   # Insert a row (needs a GRANT first, see below)
    curl -X POST https://postgrest.YOUR_DOMAIN/my_table \
      -H 'Content-Type: application/json' \
      -d '{"col":"bar"}'
@@ -77,37 +77,54 @@ The notebook hits PostgREST at the internal `http://postgrest:3000` — bypassin
      -H "Authorization: Bearer ${JWT}"
    ```
 
-## Production hardening — replace the superuser anon role
+## What a request without a token may do
 
-For multi-user or classroom deployments, the most important hardening is **swapping the anon role away from the shared-Postgres superuser** so anonymous traffic isn't all-privileged. One-time SQL setup in the shared `postgres` stack (run via CloudBeaver / psql):
+Such a request runs as the Postgres role `web_anon`. The deploy creates it with read access to every table in `public`, including tables `nexus-postgres` creates later. Writing answers `401`:
+
+```json
+{"code":"42501","message":"permission denied for table my_table"}
+```
+
+**Allow writes to one table.** Run this on the shared `postgres`, for example in CloudBeaver. The second line is needed when the table has a `serial` column:
 
 ```sql
--- Dedicated role for anonymous PostgREST traffic. NOLOGIN — only
--- reachable via PostgREST's role-switch, never via direct connection.
-CREATE ROLE web_anon NOLOGIN;
-
--- Allow it to access the public schema, but only the tables/columns
--- you grant explicitly.
-GRANT USAGE ON SCHEMA public TO web_anon;
-
--- Per-table grants (repeat for each table you want public). Start
--- with SELECT-only; widen to INSERT/UPDATE/DELETE only where intended.
-GRANT SELECT ON public.your_table TO web_anon;
+GRANT INSERT, UPDATE, DELETE ON public.my_table TO web_anon;
+GRANT USAGE ON SEQUENCE public.my_table_id_seq TO web_anon;
 ```
 
-Then in the Control Plane env-edit flow (or by editing `stacks/postgrest/.env` directly on the server and `docker compose up -d --force-recreate postgrest`):
+**Keep a table private.** Put it into another schema and take the read right away. PostgREST only serves the schemas in `PGRST_DB_SCHEMAS`, which is `public`:
 
-```bash
-PGRST_DB_ANON_ROLE=web_anon
+```sql
+CREATE SCHEMA private;
+ALTER TABLE public.my_table SET SCHEMA private;
+REVOKE SELECT ON private.my_table FROM web_anon;
 ```
 
-After the change, `curl https://postgrest.<domain>/your_table` still works (read-only), but `DELETE`, `INSERT`, and access to non-granted tables now return `401`. For non-anonymous higher-privileged operations, clients send a JWT with a different `role` claim.
+A view in `public` that reads such a table still shows its rows, because a view reads with the rights of its owner. Move the view too, or create it `WITH (security_invoker = true)`.
+
+`REVOKE SELECT ON public.my_table FROM web_anon` also works, but only until the next teardown.
+
+**Tables that stay unreadable.** A table with row-level security returns no rows until it has a policy for `web_anon`. A table that a role other than `nexus-postgres` creates needs its own `GRANT SELECT`.
+
+**Functions are open to everyone.** Postgres lets every role call a new function, and PostgREST serves it at `/rpc/<name>`. It normally runs with the rights of `web_anon`, so it can only read too. One declared `SECURITY DEFINER` runs with the rights of its owner, usually `nexus-postgres`, and can change anything. Restrict such a function:
+
+```sql
+REVOKE EXECUTE ON FUNCTION public.my_function FROM PUBLIC;
+```
+
+**A teardown resets these rights.** The backup of the shared database holds the tables and their rows, not who may access them. After the next spin-up `web_anon` can read everything in `public` again and write nothing, so run your `GRANT`s and `REVOKE`s again. A spin-up on a running server leaves them alone.
+
+If you add a schema to `PGRST_DB_SCHEMAS`, grant `web_anon` access to it yourself.
+
+**Coming from an older version:** these requests used to run as `nexus-postgres`, the superuser of the shared database. A client that writes without a token needs the `GRANT`s above, or a token.
 
 ## Caveats
 
-- **Schema cache.** New tables / columns require a SIGUSR1 reload or container restart. PostgREST does not poll the schema.
+- **Schema cache.** New tables / columns require a reload (`NOTIFY pgrst, 'reload schema'`) or a container restart. PostgREST does not poll the schema.
 
-- **PostgREST inherits Postgres' RBAC fully** — a misconfigured GRANT means an anonymous DELETE works. After tightening to `web_anon`, always verify with `\dp public.your_table` in psql before trusting the grant.
+- **PostgREST inherits Postgres' RBAC fully** — a misconfigured GRANT means an anonymous DELETE works. Check with `\dp public.your_table` in psql.
+
+- **A token can name any role**, `nexus-postgres` included, because PostgREST connects as the superuser. Treat `POSTGREST_JWT_SECRET` like that password.
 
 ## Documentation
 
