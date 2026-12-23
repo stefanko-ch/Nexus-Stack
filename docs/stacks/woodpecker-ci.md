@@ -40,4 +40,6 @@ Woodpecker uses OAuth from Forgejo for authentication. There is no built-in user
 > **Dependency:** Woodpecker requires Forgejo. If Woodpecker is enabled without Forgejo, Forgejo is auto-enabled during deployment.
 
 **Data persistence:**
-Woodpecker uses SQLite by default. The database is stored in the `woodpecker-server-data` Docker volume on the Hetzner persistent volume, ensuring data survives teardown and spin-up.
+Woodpecker uses SQLite by default. The database is stored in the `woodpecker-server-data` Docker volume on the server.
+
+**It does not survive a teardown.** Woodpecker is not in the R2 backup list, so activated repositories, secrets and the build history are gone. The pipeline files are in Git and stay. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).

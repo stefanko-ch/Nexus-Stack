@@ -35,4 +35,6 @@ The stack includes:
 
 ### Data Persistence
 
-NocoDB stores all data in the PostgreSQL database and application data volume. The `nocodb-data` and `nocodb-db-data` Docker volumes are mounted to the Hetzner persistent volume, ensuring data survives teardown and spin-up.
+NocoDB stores all data in the PostgreSQL database and application data volume. Both live in Docker volumes on the server (`nocodb-data`, `nocodb-db-data`).
+
+**They do not survive a teardown.** NocoDB is not in the R2 backup list. Export tables as CSV or Excel to keep them. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).

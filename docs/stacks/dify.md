@@ -40,7 +40,7 @@ ecosystem.
 
 ### Data Storage
 
-All data is stored on the persistent Hetzner Cloud Volume at `/mnt/nexus-data/dify/`:
+All data is stored on the server under `/mnt/nexus-data/dify/`:
 
 | Subdirectory | Content |
 |-------------|---------|
@@ -49,6 +49,8 @@ All data is stored on the persistent Hetzner Cloud Volume at `/mnt/nexus-data/di
 | `storage/` | Uploaded files and documents for RAG |
 | `weaviate/` | Vector embeddings for RAG pipelines |
 | `plugins/` | Installed Dify plugins |
+
+A teardown saves the database, `storage/`, `weaviate/` and `plugins/` to R2, and the next spin-up restores them. `redis/` is not saved. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
 
 ### Credentials
 

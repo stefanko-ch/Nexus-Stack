@@ -142,7 +142,7 @@ services:
     # is not known in advance. `mem_limit` is applied by every version.
     #
     # Weaker here than at hedgedoc-db, whose rationale leans on being one
-    # of the six databases the S3 layer persists -- this one is not. The
+    # of the databases the S3 layer persists -- this one is not. The
     # base argument still holds: a limit that may or may not bind reads as
     # protection without being any. Which mechanism the other 78 stacks
     # should standardise on is #741.

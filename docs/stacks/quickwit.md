@@ -26,4 +26,6 @@ Quickwit is a search engine designed for log management and analytics, built on 
 
 ### Data Persistence
 
-Quickwit stores index data in the `quickwit-data` Docker volume, which is mounted to the Hetzner persistent volume. Data persists across teardown/spin-up cycles.
+Quickwit stores index data in the `quickwit-data` Docker volume on the server.
+
+**It does not survive a teardown.** Quickwit is not in the R2 backup list. Keep the source data, so the indexes can be built again. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).

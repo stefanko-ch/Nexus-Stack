@@ -72,7 +72,7 @@ HedgeDoc's database runs `postgres:18-alpine`, matching what upstream ships
 in its own compose file — where the image line carries the comment
 `# You need to migrate the Database to the new PostgreSQL version`.
 
-**This is one of the six databases the S3 layer persists**, so unlike most
+**This is one of the databases the S3 layer persists**, so unlike most
 stacks the data does survive a teardown. That path crosses majors cleanly:
 `pg_dump` produces a logical dump, and `pg_restore` loads it into the fresh
 18 cluster the next spin-up creates. No manual step.

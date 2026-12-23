@@ -8,7 +8,7 @@ title: "Wiki.js"
 
 **Open-source wiki and knowledge base platform**
 
-Wiki.js is a powerful wiki platform with Markdown editor, visual editor (WYSIWYG), multi-language support, full-text search, and Git-based storage. All content is stored in a dedicated PostgreSQL database and persists across teardown/spin-up cycles.
+Wiki.js is a powerful wiki platform with Markdown editor, visual editor (WYSIWYG), multi-language support, full-text search, and Git-based storage. All content is stored in a dedicated PostgreSQL database. **It does not survive a teardown**, see [Data Persistence](#data-persistence).
 
 | Setting | Value |
 |---------|-------|
@@ -26,8 +26,10 @@ Wiki.js is a powerful wiki platform with Markdown editor, visual editor (WYSIWYG
    - Password: From Infisical (`WIKIJS_PASSWORD`)
 3. Auto-setup creates the admin account on first deployment
 4. Create pages using Markdown or the visual editor
-5. Data persists in PostgreSQL across teardown/spin-up cycles
+5. Before a teardown, save the pages you want to keep, see [Data Persistence](#data-persistence)
 
 ### Data Persistence
 
-Wiki.js stores all content (pages, assets, settings) in the PostgreSQL database. The `wikijs-db-data` Docker volume is mounted to the Hetzner persistent volume, ensuring data survives teardown and spin-up.
+Wiki.js stores all content (pages, assets, settings) in the PostgreSQL database. Its data is in the `wikijs-db-data` Docker volume on the server.
+
+**It does not survive a teardown.** Wiki.js is not in the R2 backup list. Connect the wiki to a Git repository outside this server (**Administration → Storage → Git**) to keep the pages. See [What survives a teardown](../concepts/lifecycle.md#what-survives-a-teardown).
