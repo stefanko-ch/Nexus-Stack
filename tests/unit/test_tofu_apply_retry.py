@@ -126,6 +126,28 @@ def test_these_do_not(tmp_path: Path, message: str) -> None:
     assert _calls(bin_dir) == 1
 
 
+def test_the_service_token_limit_names_the_way_out(tmp_path: Path) -> None:
+    """#962: Cloudflare's own text says neither what is full nor what to do."""
+    message = (
+        "error creating access service token: "
+        "access.api.error.org_has_exceeded_allowed_token_count (12067)"
+    )
+    result, bin_dir = _run(tmp_path, fails=99, message=message)
+    assert result.returncode == 1
+    assert _calls(bin_dir) == 1
+    assert "no room for another Access service token (error 12067)" in result.stdout
+    assert "not on a network error" not in result.stdout
+    heading = "The Cloudflare account is out of Access service tokens"
+    assert heading in result.stdout
+    guide = REPO_ROOT / "docs" / "admin-guides" / "troubleshooting.md"
+    assert f"\n## {heading}\n" in guide.read_text()
+
+
+def test_a_configuration_error_does_not_mention_the_token_limit(tmp_path: Path) -> None:
+    result, _ = _run(tmp_path, fails=99, message=CONFIG)
+    assert "service token" not in result.stdout
+
+
 def test_both_lifecycle_workflows_apply_through_the_script() -> None:
     workflows = REPO_ROOT / ".github" / "workflows"
     for name in ("spin-up.yml", "setup-control-plane.yaml"):
