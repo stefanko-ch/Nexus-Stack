@@ -290,7 +290,33 @@ jobs:
           export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
           tofu init -backend-config=../backend.hcl
 
+      # A stack that is already down has no server to back up, and its
+      # tunnel's hostname is gone, so the snapshot below could only fail.
+      # The state decides, because the destroy goes by it too: a server that
+      # is not in it is not destroyed either. If the state cannot be read,
+      # the teardown stops.
+      - name: Look for a server to back up
+        id: server
+        run: |
+          cd tofu/stack
+          source ../.r2-credentials
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          if ! STATE=$(tofu state list); then
+            echo "❌ Could not read the OpenTofu state, so whether there is a server to back up is unknown. Nothing was destroyed."
+            exit 1
+          fi
+          if grep -qFx 'hcloud_server.main' <<< "$STATE"; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "✅ The state has a server; its data is backed up before the destroy"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️  No server in the OpenTofu state, so this teardown destroys none and backs nothing up"
+          fi
+
       - name: Snapshot persistent state to R2 (atomic, pre-destroy)
+        # Anything but an explicit "false" takes the snapshot.
+        if: steps.server.outputs.present != 'false'
         # RFC 0001 PR-4 — atomicity contract: when the
         # NEXUS_S3_PERSISTENCE flag is on, push the current state to
         # R2 BEFORE tofu destroy. Any failure aborts the teardown
@@ -396,9 +422,9 @@ jobs:
       - name: Confirm teardown
         run: |
           echo ""
-          echo "💤 Infrastructure torn down:"
-          echo "   ✗ Hetzner Cloud server - DESTROYED"
-          echo "   ✗ Cloudflare Tunnel - DESTROYED"
+          echo "💤 Infrastructure torn down, as far as the OpenTofu state knows it:"
+          echo "   ✗ Hetzner Cloud server - not in the state any more"
+          echo "   ✗ Cloudflare Tunnel - not in the state any more"
           echo "   ✓ Control Plane - STILL ACTIVE"
           echo "   ✓ R2 State Bucket - PRESERVED"
           echo ""
