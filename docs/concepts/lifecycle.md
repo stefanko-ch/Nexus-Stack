@@ -102,11 +102,12 @@ corrupted, not recoverable: the disk it lived on no longer exists.
   bucket; the first spin-up of a newly built server with the switch back on
   restores it, as old as the last teardown that wrote it. A server that has
   already spun up with the switch off is not restored over later.
-- *A stack's database is dumped only while its container exists.* Switching a
-  stack off and deploying removes its containers, and the teardown then skips
-  that stack's database dump, even if the list covers it; the directories the
-  list names for it are still copied. Switch the stack on and deploy before the teardown if that
-  database matters.
+- *A switched-off stack keeps its database as it was when you switched it off.* The
+  spin-up that removes the stack dumps its database first, and the next teardown puts
+  that dump into the backup. A stack that was off the whole time has its dump copied
+  from the previous backup, so it stays in the newest one however many teardowns pass
+  (#931). If the database is not running when its stack is switched off, it cannot be dumped, and
+  the last dump taken of it is kept. To get rid of such a database, switch the stack on and delete the data in it.
 
 **The bucket keeps the newest three backups.** Every teardown writes a complete one
 under `snapshots/<timestamp>/`. Once it is verified and `snapshots/latest.txt` names

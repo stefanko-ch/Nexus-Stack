@@ -533,7 +533,7 @@ def test_snapshot_script_orders_phases_correctly() -> None:
     stop_pos = script.find("→ snapshot: stopping compose stacks")
     upload_pos = script.find("rclone sync")
     check_pos = script.find("rclone check")
-    latest_pos = script.find("snapshots/latest.txt")
+    latest_pos = script.find('"$BUCKET/snapshots/latest.txt"\n', check_pos)
     assert -1 < start_pos < ready_pos < dump_pos < stop_pos < upload_pos < check_pos < latest_pos
     # Regression: stop, not pause, AND no `... || echo` blanket
     # error-swallowing (per CLAUDE.md "Never silently swallow
@@ -1438,10 +1438,18 @@ def _run_retry_phase(
     sleep = tmp_path / "bin" / "sleep"
     sleep.write_text("#!/bin/bash\n:\n")
     sleep.chmod(0o755)
+    # An empty bucket: no earlier snapshot to keep a dump from.
+    for name, text in (("rclone", ":"), ("timeout", 'shift; "$@"')):
+        (stub.parent / name).write_text(f"#!/bin/bash\n{text}\n")
+        (stub.parent / name).chmod(0o755)
     body = "set -euo pipefail\n" + _retry_phase(script, through_dump=through_dump)
     result = subprocess.run(
         ["bash", "-c", body],
-        env={"PATH": f"{stub.parent}:/usr/bin:/bin", "POSTGRES_DIR": str(tmp_path)},
+        env={
+            "PATH": f"{stub.parent}:/usr/bin:/bin",
+            "POSTGRES_DIR": str(tmp_path),
+            "BUCKET": "r2:nexus-test",
+        },
         capture_output=True,
         text=True,
     )
