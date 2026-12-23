@@ -42,7 +42,8 @@
 #
 # The stack is down at the end. Its next spin-up restores its own data.
 #
-# Takes about 70 minutes. Not yet a required check on the release PR;
+# Takes about 30 minutes, measured on a stack that was already down; a
+# running one is backed up and torn down first. Not yet a required check on the release PR;
 # that is the last step of #712, once a few runs have shown it is reliable.
 # =============================================================================
 
