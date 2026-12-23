@@ -30,7 +30,8 @@
 #   - A server that is running when the gate starts is torn down first, as on
 #     any other teardown, so its data is in the stack's own backup. If that
 #     teardown fails, the gate stops there. Services it had already stopped
-#     stay stopped until the teardown is run again.
+#     stay stopped until the teardown is run again. On a stack that is
+#     already down it finds no server and backs nothing up.
 #
 # Do not work in the stack while this runs. Whatever is saved in it goes to
 # the gate's backup and is not there after the next normal spin-up. The
