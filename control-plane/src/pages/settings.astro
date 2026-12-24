@@ -409,10 +409,14 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
     try {
       const response = await fetch(API_URL + '/api/instance-message', { credentials: 'same-origin' });
       const data = await response.json();
-      if (!data.success || !data.canEdit) return;
+      if (!response.ok || !data.success) throw new Error(data.error || 'answered ' + response.status);
+      if (!data.canEdit) return;
       saved = data.message;
     } catch (error) {
+      // Said out loud: a panel that is merely missing looks to the admin
+      // like missing rights.
       console.error('Failed to load the message:', error);
+      showToast('Could not load the message shown on every page', 'error');
       return;
     }
 

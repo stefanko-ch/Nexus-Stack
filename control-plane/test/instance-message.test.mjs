@@ -169,3 +169,10 @@ test('the notice is in the shared layout and never writes HTML', () => {
     new URL('../src/components/InstanceMessage.astro', import.meta.url), 'utf8');
   assert.doesNotMatch(notice, /innerHTML|insertAdjacentHTML|set:html/);
 });
+
+test('a failed load shows no notice rather than a default that Settings may override', () => {
+  const notice = readFileSync(
+    new URL('../src/components/InstanceMessage.astro', import.meta.url), 'utf8');
+  const [, onFailure] = notice.match(/catch \(error\) \{([^}]*)\}/);
+  assert.doesNotMatch(onFailure, /show\(/);
+});

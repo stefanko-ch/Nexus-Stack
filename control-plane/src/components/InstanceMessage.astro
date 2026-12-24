@@ -2,8 +2,10 @@
 // A message from whoever runs this stack, on every page (#1046).
 //
 // Hidden until /api/instance-message has answered, so that a default which
-// Settings overrides is never shown first and then swapped. If the answer
-// fails, the built-in default is shown: it is the best this page knows.
+// Settings overrides is never shown in its place. It stays hidden if the
+// answer fails: the page cannot tell then whether the default still holds,
+// and a wrong date is worse than a missing notice. The next page load asks
+// again.
 //
 // The text only ever goes through Astro's attribute escaping and
 // `textContent`, so markup in it is displayed, not interpreted.
@@ -52,7 +54,6 @@ import { defaultMessage } from '../lib/instance-message';
       if (!updated) show(data.message);
     } catch (error) {
       console.warn('Could not load the instance message:', error);
-      if (!updated) show('');
     }
   }
   load();
