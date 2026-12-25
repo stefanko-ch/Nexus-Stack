@@ -54,10 +54,8 @@ redpanda:
   # Developer mode MUST be false for production
   developer_mode: false
 
-# Cluster configuration
-cluster:
-  auto_create_topics_enabled: true
-  storage_min_free_bytes: 5368709120  # 5 GiB
+# Cluster properties such as auto_create_topics_enabled do not belong in this
+# file: Redpanda ignores them here. They are in .bootstrap.yaml next to it.
 
 # SASL authentication mechanisms
 sasl_mechanisms:

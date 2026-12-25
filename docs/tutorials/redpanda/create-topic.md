@@ -73,6 +73,6 @@ Next: [send your first event into it](/docs/tutorials/redpanda/first-producer/).
 
 ## Creating topics from code
 
-Topics auto-create on first `producer.produce()` when the cluster has `auto_create_topics_enabled=true`. On Nexus-Stack's default Redpanda config, this is **on** (see `stacks/redpanda/config/redpanda.yaml`), so a producer writing to a non-existent topic will quietly create it with default settings (1 partition, replication factor 1, 1-week retention).
+Topics auto-create on first `producer.produce()` when the cluster has `auto_create_topics_enabled=true`. On Nexus-Stack's default Redpanda config, this is **on** (see `stacks/redpanda/config/.bootstrap.yaml`), so a producer writing to a non-existent topic will quietly create it with default settings (1 partition, replication factor 1, 1-week retention).
 
 Useful for prototyping, risky for production — typos silently create stray topics instead of failing loudly. If you want explicit topic creation only, see [Toggle auto-create topics in Redpanda](/docs/tutorials/redpanda/auto-create-topics/) for the admin-API call to flip it off.

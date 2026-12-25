@@ -1,0 +1,66 @@
+---
+// A message from whoever runs this stack, on every page (#1046).
+//
+// Hidden until /api/instance-message has answered, so that a default which
+// Settings overrides is never shown in its place. It stays hidden if the
+// answer fails: the page cannot tell then whether the default still holds,
+// and a wrong date is worse than a missing notice. The next page load asks
+// again.
+//
+// The text only ever goes through Astro's attribute escaping and
+// `textContent`, so markup in it is displayed, not interpreted.
+import { defaultMessage } from '../lib/instance-message';
+---
+
+<div id="instance-message" class="instance-message" role="note" aria-label="Message about this stack" data-default={defaultMessage} hidden></div>
+
+<style>
+  .instance-message {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-left-width: 3px;
+    border-radius: 3px;
+    color: var(--text-primary);
+    padding: 0.6rem 1rem;
+    margin: 0 0 1.5rem 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .instance-message[hidden] { display: none; }
+</style>
+
+<script>
+  const box = document.getElementById('instance-message');
+
+  // Set once Settings has saved a message: a slower first answer must not
+  // put the old one back.
+  let updated = false;
+
+  function show(message: string) {
+    if (!box) return;
+    const text = message || box.dataset.default || '';
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  async function load() {
+    try {
+      const response = await fetch('/api/instance-message', { credentials: 'same-origin' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(`answered ${response.status}`);
+      if (!updated) show(data.message);
+    } catch (error) {
+      console.warn('Could not load the instance message:', error);
+    }
+  }
+  load();
+
+  // Settings dispatches this after saving, so the notice follows at once.
+  document.addEventListener('instance-message:updated', (event) => {
+    updated = true;
+    show((event as CustomEvent<string>).detail);
+  });
+</script>

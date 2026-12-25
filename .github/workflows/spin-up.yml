@@ -1010,12 +1010,9 @@ jobs:
           # setup-control-plane.yaml set it, so a Conductor *upgrade*
           # followed by spin-ups -- the normal path for a class -- kept the
           # version of the last deploy: deads8-test ran v0.88.1 and showed
-          # V0.87.0. Refreshed here from the same `.template-version` file,
-          # before the redeploy below makes it live.
-          TEMPLATE_VERSION=""
-          if [ -f .template-version ]; then
-            TEMPLATE_VERSION=$(tr -d '[:space:]' < .template-version)
-          fi
+          # V0.87.0. Refreshed here with the same script, before the
+          # redeploy below makes it live.
+          TEMPLATE_VERSION=$(bash .github/scripts/template-version.sh)
           if [ -n "$TEMPLATE_VERSION" ]; then
             if printf '%s' "$TEMPLATE_VERSION" | npx wrangler@4.129.0 pages secret put TEMPLATE_VERSION --project-name "$PAGES_PROJECT" >/dev/null 2>&1; then
               echo "  ✅ TEMPLATE_VERSION stored ($TEMPLATE_VERSION)"
@@ -1023,13 +1020,13 @@ jobs:
               echo "  ⚠️  Failed to store TEMPLATE_VERSION - the header keeps showing the previous version"
             fi
           else
-            # No file: not a Conductor fork. A secret left from earlier
+            # Neither file holds a version. A secret left from earlier
             # would pin a stale number, so remove it and let /api/version
             # fall back to the GitHub API. "Not found" is the normal case.
             if DEL_ERR=$(echo y | npx wrangler@4.129.0 pages secret delete TEMPLATE_VERSION --project-name "$PAGES_PROJECT" 2>&1); then
               echo "  Removed stale TEMPLATE_VERSION secret"
             elif printf '%s' "$DEL_ERR" | grep -qiE "not found|does not exist|no secret"; then
-              echo "  No .template-version and no TEMPLATE_VERSION secret - nothing to refresh"
+              echo "  No version file and no TEMPLATE_VERSION secret - nothing to refresh"
             else
               echo "  ⚠️  Could not remove the TEMPLATE_VERSION secret - the header may show a stale version"
             fi
@@ -1050,6 +1047,7 @@ jobs:
           # Unset means the panel looks exactly as it always has.
           STACK_LABEL: ${{ vars.STACK_LABEL }}
           STACK_ACCENT: ${{ vars.STACK_ACCENT }}
+          STACK_MESSAGE: ${{ vars.STACK_MESSAGE }}
         run: |
           echo "🔄 Redeploying Control Plane to activate new secrets..."
 

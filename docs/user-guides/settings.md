@@ -8,7 +8,7 @@ order: 7
 
 ![Top of the Settings page, showing the start of the Infrastructure Information block](./assets/settings-header.png)
 
-The Settings page is split into five blocks: **Infrastructure Information** (read-only), **Scheduled Teardown**, **Lifecycle**, **Email Notifications**, and a list of **Recent Workflows**.
+The Settings page is split into these blocks: **Infrastructure Information** (read-only), **Scheduled Teardown**, **Email Notifications**, **Message on Every Page** (administrator only), and a list of **Recent Workflows**.
 
 ## Infrastructure Information
 
@@ -82,3 +82,13 @@ Switching either toggle on also clears **silent mode**, a stack-wide setting tha
 A single spin-up can also be started silently, so that it sends no stack-online mail. That choice exists only where the spin-up workflow is dispatched directly, such as in Nexus-Conductor or the repository's Actions page, not on the Control Plane's Spin Up button. It applies to that run only and does not change these toggles.
 
 Both are sent via Resend using the API key configured during setup. If emails aren't arriving, check the Secrets page — `RESEND_API_KEY` should be under the global folder.
+
+## Message on Every Page
+
+The stack's administrator can leave a message here, such as *This stack is available until 01.03.2027.* It appears in a box below the navigation on every page, for everyone who can open the Control Plane.
+
+- Plain text, at most 300 characters. Line breaks are kept; markup is shown as text.
+- It takes effect as soon as it is saved and stays through a teardown and spin-up.
+- To remove it, empty the field and save. If the stack was set up with a message in the [`STACK_MESSAGE` variable](../admin-guides/setup-guide.md#optional-repository-variables), that one is shown again.
+
+Only the administrator sees this block. Everybody else sees the message, but cannot change or hide it.

@@ -1731,15 +1731,13 @@ jobs:
           fi
 
           # TEMPLATE_VERSION — the release tag of the template code currently
-          # deployed in this fork. Read from a `.template-version` file at the
-          # repo root, which the admin panel writes on every Setup / Upgrade.
+          # deployed here. Read from `.template-version`, which the admin panel
+          # writes into its forks on every Setup / Upgrade, else from the
+          # Release Please manifest, which every tree carries (#891).
           # /api/version reads this so the header shows the actual deployed
           # release per user instead of the 'dev' fallback triggered by a
           # 404 on the fork's non-existent releases.
-          TEMPLATE_VERSION=""
-          if [ -f .template-version ]; then
-            TEMPLATE_VERSION=$(tr -d '[:space:]' < .template-version)
-          fi
+          TEMPLATE_VERSION=$(bash .github/scripts/template-version.sh)
           if [ -n "$TEMPLATE_VERSION" ]; then
             echo "  Setting TEMPLATE_VERSION secret..."
             if ! echo "$TEMPLATE_VERSION" | npx wrangler@4.129.0 pages secret put TEMPLATE_VERSION \
@@ -1747,7 +1745,7 @@ jobs:
               echo "⚠️  Failed to set TEMPLATE_VERSION"
             fi
           else
-            echo "  .template-version missing or empty; removing any stale Pages secret so runtime falls back to the GitHub API / 'dev'..."
+            echo "  No version file holds a version; removing any stale Pages secret so runtime falls back to the GitHub API / 'dev'..."
             delete_pages_secret TEMPLATE_VERSION
           fi
 
@@ -2068,6 +2066,7 @@ jobs:
           # Unset means the panel looks exactly as it always has.
           STACK_LABEL: ${{ vars.STACK_LABEL }}
           STACK_ACCENT: ${{ vars.STACK_ACCENT }}
+          STACK_MESSAGE: ${{ vars.STACK_MESSAGE }}
         run: |
           echo "📦 Deploying Control Plane to Cloudflare Pages..."
 

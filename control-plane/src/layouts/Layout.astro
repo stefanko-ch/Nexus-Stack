@@ -4,6 +4,7 @@ import Header from '../components/Header.astro';
 import Toast from '../components/Toast.astro';
 import StacksShared from '../components/StacksShared.astro';
 import PendingBar from '../components/PendingBar.astro';
+import InstanceMessage from '../components/InstanceMessage.astro';
 import ShortcutsHelp from '../components/ShortcutsHelp.astro';
 import ApiOnlyModal from '../components/ApiOnlyModal.astro';
 import '../styles/global.css';
@@ -38,6 +39,7 @@ const { title, activeNav = '', narrow = false } = Astro.props;
   <StacksShared />
   <div class={narrow ? 'container-narrow' : 'container'}>
     <Header activeNav={activeNav} />
+    <InstanceMessage />
     <PendingBar />
     <slot />
     <footer>
