@@ -513,8 +513,8 @@ path_in_container() {{
 # Every failure is handled explicitly, because `set -e` does not apply inside
 # a function whose status the caller tests.
 up_stack() {{
-    local name=$1 ids cid info pid now service mounts src dest seen rc
-    local stale=()
+    local name=$1 ids cid info pid now service mounts src dest seen rc changed state deadline
+    local stale=() inits=()
     shift
     cd "$STACKS_DIR/$name" || return 1
     docker compose "$@" up -d --build 2>&1 || return
@@ -533,6 +533,10 @@ up_stack() {{
         read -r pid service <<< "$info"
         # 0: it has exited, a one-shot. Its next start reads the new file.
         [ "$pid" = "0" ] && continue
+        case "$service" in *-init) inits+=("$cid") ;; esac
+        changed=""
+        # Every mount is checked before anything is recreated: compose creates
+        # a directory where a mounted file is missing, and that would hide it.
         while IFS='|' read -r src dest; do
             case "$src" in "$STACKS_DIR/$name/"*) ;; *) continue ;; esac
             [ -d "$src" ] && continue
@@ -560,13 +564,26 @@ up_stack() {{
                     ;;
                 *)
                     echo "  ↻ $name: ${{src#"$STACKS_DIR/$name/"}} changed, recreating $service"
-                    stale+=("$service")
+                    changed=1
                     ;;
             esac
-            break
         done <<< "$mounts"
+        [ -n "$changed" ] && stale+=("$service")
     done
     if [ "${{#stale[@]}}" -gt 0 ]; then
+        # Not under a setup that is still at work on one of them, for the same
+        # reason. How it ended does not matter here: it runs again below.
+        deadline=$((SECONDS + {init_wait_s}))
+        for cid in "${{inits[@]}}"; do
+            while state=$(docker inspect -f '{{{{.State.Status}}}}' "$cid" 2>/dev/null); do
+                case "$state" in running|restarting) ;; *) break ;; esac
+                if [ "$SECONDS" -ge "$deadline" ]; then
+                    echo "  ✗ $name: a setup container is still $state after {init_wait_s}s, so nothing was recreated"
+                    return 1
+                fi
+                sleep {init_poll_s}
+            done
+        done
         docker compose "$@" up -d --force-recreate --no-deps "${{stale[@]}}" 2>&1 || return
         # Once more for the whole stack: a one-shot setup may have finished
         # against the container just replaced. This starts it again, after

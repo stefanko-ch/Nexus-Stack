@@ -64,6 +64,10 @@ elif args[:1] == ["inspect"]:
         print("".join(f"{src}|{dest}\n" for src, dest in c["mounts"]))
     elif ".Config.Labels" in args[2]:
         print(c["pid"], c["service"])
+    elif ".State.Status" in args[2] and ".Name" not in args[2]:
+        # One state per look, the last one for good.
+        looks = open(os.environ["FAKE_DOCKER_CALLS"]).read().count(" ".join(args) + "\n")
+        print(c["states"][min(looks, len(c["states"])) - 1])
     else:
         print(c.get("pid_later", c["pid"]))
 """
@@ -100,7 +104,7 @@ class Server:
         path.write_text(content)
         return path
 
-    def deploy(self) -> tuple[str, list[str]]:
+    def deploy(self, init_wait_s: int = 30) -> tuple[str, list[str]]:
         """Run the script; return its output and the forced recreations."""
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
@@ -116,6 +120,8 @@ class Server:
             stacks_dir=str(self.stacks),
             global_env=str(self.stacks / ".env"),
             proc_dir=str(self.tmp / "proc"),
+            init_wait_s=init_wait_s,
+            init_poll_s=0,
         )
         done = subprocess.run(
             ["bash", "-c", script],
@@ -316,6 +322,47 @@ def test_a_running_init_container_is_not_interrupted(server: Server) -> None:
 
     assert recreated == []
     assert "openbao-init is still running and is left alone" in out
+
+
+def _stale_server_with_a_running_init(server: Server, states: list[str]) -> None:
+    conf = server.host_file("bao.hcl", "new\n")
+    server.container("openbao", 11, [(conf, "/bao.hcl")])
+    server.sees(11, "/bao.hcl", "old\n")
+    server.container("openbao-init", 12, [], states=states)
+
+
+def test_a_server_is_not_replaced_under_a_running_init(server: Server) -> None:
+    _stale_server_with_a_running_init(server, ["running", "restarting", "running", "exited"])
+
+    out, recreated = server.deploy()
+
+    assert recreated == ["compose up -d --force-recreate --no-deps openbao"], out
+    calls = (server.tmp / "calls").read_text().splitlines()
+    looks = [i for i, c in enumerate(calls) if c == "inspect -f {{.State.Status}} id-openbao-init"]
+    assert len(looks) == 4
+    assert looks[-1] < calls.index(recreated[0])
+
+
+def test_an_init_that_never_ends_fails_the_stack(server: Server) -> None:
+    _stale_server_with_a_running_init(server, ["running"])
+
+    out, recreated = server.deploy(init_wait_s=1)
+
+    assert recreated == []
+    assert "still running after 1s, so nothing was recreated" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_every_mount_is_checked_before_anything_is_recreated(server: Server) -> None:
+    conf = server.host_file("a.conf", "new\n")
+    server.container("proxy", 11, [(conf, "/a"), (server.stack / "gone.conf", "/b")])
+    server.sees(11, "/a", "old\n")
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "gone.conf is mounted into proxy but missing on the server" in out
+    assert "RESULT started=0 failed=1" in out
 
 
 @pytest.mark.parametrize("target", ["/opt/druid-37", "druid-37", "../opt/./druid-37"])
