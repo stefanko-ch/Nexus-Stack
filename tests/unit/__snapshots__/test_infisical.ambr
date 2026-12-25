@@ -378,6 +378,10 @@
       'PHOENIX_EMAIL': 'admin@localhost',
       'PHOENIX_PASSWORD': 'phoenix_admin_password-VALUE',
     }),
+    'pinot': dict({
+      'PINOT_PASSWORD': 'pinot_password-VALUE',
+      'PINOT_USERNAME': 'nexus-pinot',
+    }),
     'planka': dict({
       'PLANKA_USERNAME': 'admin@snapshot.test',
     }),

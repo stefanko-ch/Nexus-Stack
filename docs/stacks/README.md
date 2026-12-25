@@ -253,6 +253,8 @@ Two stateful stacks do still follow a rolling tag — `pg_ducklake` (`18-main`) 
 | ArcadeDB | `arcadedata/arcadedb` | `26.10.2` | Exact |
 | Apache Fluss | `apache/fluss` | `1.0.0` | Exact |
 | ZooKeeper (Fluss) | `zookeeper` | `3.9.4` | Exact |
+| Apache Pinot | `apachepinot/pinot` | `1.6.1` | Exact |
+| ZooKeeper (Pinot) | `zookeeper` | `3.9.4` | Exact |
 | DragonflyDB | `docker.dragonflydb.io/dragonflydb/dragonfly` | `v2.0.2` | Exact |
 | Milvus | `milvusdb/milvus` | `v2.6.26` | Exact |
 | Oracle Database Free | `gvenzl/oracle-free` | `23.26.3-slim` | Exact |

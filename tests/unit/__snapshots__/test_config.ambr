@@ -119,6 +119,7 @@
   MILVUS_PASS=''
   MILVUS_ROOT_PASS=''
   FLUSS_PASS=''
+  PINOT_PASS=''
   BASEROW_ADMIN_PASS=''
   DIRECTUS_SECRET=''
   DIRECTUS_ADMIN_PASS=''
@@ -357,6 +358,7 @@
   MILVUS_PASS=milvus_password-VALUE
   MILVUS_ROOT_PASS=milvus_root_password-VALUE
   FLUSS_PASS=fluss_password-VALUE
+  PINOT_PASS=pinot_password-VALUE
   BASEROW_ADMIN_PASS=baserow_admin_password-VALUE
   DIRECTUS_SECRET=directus_secret-VALUE
   DIRECTUS_ADMIN_PASS=directus_admin_password-VALUE
@@ -595,6 +597,7 @@
   MILVUS_PASS=''
   MILVUS_ROOT_PASS=''
   FLUSS_PASS=''
+  PINOT_PASS=''
   BASEROW_ADMIN_PASS=''
   DIRECTUS_SECRET=''
   DIRECTUS_ADMIN_PASS=''

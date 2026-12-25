@@ -1539,6 +1539,19 @@ def compute_folders(config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
     )
     folders.append(
         FolderSpec(
+            "pinot",
+            _filter_empty(
+                {
+                    # The same login on the controller (pinot:9000) and the
+                    # broker (pinot:8099).
+                    "PINOT_USERNAME": "nexus-pinot",
+                    "PINOT_PASSWORD": config.pinot_password,
+                }
+            ),
+        )
+    )
+    folders.append(
+        FolderSpec(
             "baserow",
             _filter_empty(
                 {

@@ -337,6 +337,7 @@ output "secrets" {
     milvus_password        = random_password.milvus.result
     milvus_root_password   = random_password.milvus_root.result
     fluss_password         = random_password.fluss.result
+    pinot_password         = random_password.pinot.result
 
     # Baserow, Directus, Grist, Arize Phoenix, ZenML
     baserow_admin_password  = random_password.baserow_admin.result

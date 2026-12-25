@@ -1,0 +1,174 @@
+# =============================================================================
+# Apache Pinot - real-time analytics on event streams
+# =============================================================================
+# Access via: https://pinot.${domain}
+#
+# A columnar OLAP database that reads a Kafka or Redpanda topic directly and
+# answers SQL on an event seconds after it was produced. The web UI has a
+# query console and manages schemas and tables.
+#
+# In-cluster:
+#   http://pinot:9000  controller: web UI, admin REST API, /sql
+#   http://pinot:8099  broker: /query/sql, for clients such as pinotdb
+#
+# Two containers: ZooKeeper for cluster metadata, and `pinot`, which runs
+# controller, broker, server and minion in one JVM (StartServiceManager). A
+# production cluster runs them apart; together they fit a teaching server.
+#
+# Pinot ships without authentication. This stack turns on basic auth for
+# nexus-pinot (Infisical folder `pinot`) on the controller, the broker and the
+# server's admin API. Every role takes its settings from a properties file, so
+# the start script writes the password there, readable by the container's user
+# only, and it reaches no argument list. The files are written again on every
+# start and are not in the volume.
+#
+# Pinot has no login on the ports its roles use among themselves. They are not
+# published, but other containers on app-network can reach them. See
+# docs/stacks/pinot.md.
+#
+# Data in the pinot-data and pinot-zookeeper volumes, which survive a restart,
+# not a teardown. Both belong together: segments without the metadata in
+# ZooKeeper are not readable as tables.
+# =============================================================================
+
+services:
+  pinot-zookeeper:
+    image: ${IMAGE_PINOT_ZOOKEEPER:-zookeeper:3.9.4}
+    container_name: pinot-zookeeper
+    restart: unless-stopped
+    environment:
+      # Only the client port; the admin server on 8080 is not needed.
+      ZOO_ADMINSERVER_ENABLED: "false"
+      JVMFLAGS: -Xmx256m
+    volumes:
+      - pinot-zookeeper-data:/data
+      - pinot-zookeeper-datalog:/datalog
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test: ["CMD", "zkServer.sh", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - pinot-internal
+
+  pinot:
+    image: ${IMAGE_PINOT:-apachepinot/pinot:1.6.1}
+    container_name: pinot
+    restart: unless-stopped
+    ports:
+      - "8149:9000"
+    environment:
+      # The image asks for a fixed 4 GB heap.
+      JAVA_OPTS: -Xms512m -Xmx1g -XX:MaxDirectMemorySize=512m -Dpinot.admin.system.exit=false
+      PINOT_PASSWORD: ${PINOT_PASSWORD:?must be set in .env (rendered by service_env._render_pinot)}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -euo pipefail
+        umask 077
+        conf=/tmp/pinot-conf
+        mkdir -p "$$conf"
+        user=nexus-pinot
+        basic="$$(printf '%s:%s' "$$user" "$$PINOT_PASSWORD" | base64 -w0)"
+
+        cat > "$$conf/controller.conf" <<CONF
+        pinot.service.role=CONTROLLER
+        controller.helix.cluster.name=nexus
+        controller.zk.str=pinot-zookeeper:2181
+        controller.host=pinot
+        controller.port=9000
+        controller.data.dir=/data/controller
+        controller.task.scheduler.enabled=true
+        controller.admin.access.control.factory.class=org.apache.pinot.controller.api.access.BasicAuthAccessControlFactory
+        controller.admin.access.control.principals=$$user
+        controller.admin.access.control.principals.$$user.password=$$PINOT_PASSWORD
+        controller.server.admin.auth.token=$$basic
+        pinot.controller.segment.fetcher.auth.token=Basic $$basic
+        CONF
+
+        cat > "$$conf/broker.conf" <<CONF
+        pinot.service.role=BROKER
+        pinot.cluster.name=nexus
+        pinot.zk.server=pinot-zookeeper:2181
+        pinot.broker.hostname=pinot
+        pinot.broker.client.queryPort=8099
+        pinot.broker.access.control.class=org.apache.pinot.broker.broker.BasicAuthAccessControlFactory
+        pinot.broker.access.control.principals=$$user
+        pinot.broker.access.control.principals.$$user.password=$$PINOT_PASSWORD
+        pinot.broker.server.admin.auth.token=$$basic
+        CONF
+
+        cat > "$$conf/server.conf" <<CONF
+        pinot.service.role=SERVER
+        pinot.cluster.name=nexus
+        pinot.zk.server=pinot-zookeeper:2181
+        pinot.server.netty.host=pinot
+        pinot.server.netty.port=8098
+        pinot.server.adminapi.port=8097
+        pinot.server.instance.dataDir=/data/server/index
+        pinot.server.instance.segmentTarDir=/data/server/segments
+        pinot.server.admin.access.control.factory.class=org.apache.pinot.server.access.BasicAuthAccessFactory
+        pinot.server.admin.access.control.principals=$$user
+        pinot.server.admin.access.control.principals.$$user.password=$$PINOT_PASSWORD
+        pinot.server.admin.access.control.principals.$$user.permissions=admin,read
+        pinot.server.instance.auth.token=Basic $$basic
+        pinot.server.segment.fetcher.auth.token=Basic $$basic
+        pinot.server.segment.uploader.auth.token=Basic $$basic
+        CONF
+
+        cat > "$$conf/minion.conf" <<CONF
+        pinot.service.role=MINION
+        pinot.cluster.name=nexus
+        pinot.zk.server=pinot-zookeeper:2181
+        pinot.minion.host=pinot
+        pinot.minion.port=9514
+        segment.fetcher.auth.token=Basic $$basic
+        task.auth.token=Basic $$basic
+        CONF
+
+        exec /opt/pinot/bin/pinot-admin.sh StartServiceManager \
+          -clusterName nexus -zkAddress pinot-zookeeper:2181 -port -1 \
+          -bootstrapConfigPaths "$$conf/controller.conf" "$$conf/broker.conf" \
+            "$$conf/server.conf" "$$conf/minion.conf"
+    volumes:
+      - pinot-data:/data
+    depends_on:
+      pinot-zookeeper:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    healthcheck:
+      # Controller, broker, server. One JVM runs all three, and one of them
+      # failing to start leaves the others up.
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS -m 5 http://localhost:9000/health &&
+          curl -fsS -m 5 http://localhost:8099/health &&
+          curl -fsS -m 5 http://localhost:8097/health
+      interval: 15s
+      timeout: 20s
+      retries: 5
+      start_period: 90s
+    networks:
+      - app-network
+      - pinot-internal
+
+volumes:
+  pinot-data:
+  pinot-zookeeper-data:
+  pinot-zookeeper-datalog:
+
+networks:
+  app-network:
+    external: true
+  pinot-internal:
+    driver: bridge
