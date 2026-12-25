@@ -435,3 +435,13 @@ def _accepts_accent(value: str) -> bool:
     names = set(re.findall(r"'([a-z]+)'", block.group(1)))
     assert len(names) == 148, f"expected 148 CSS named colours, parsed {len(names)}"
     return value.lower() in names
+
+
+@pytest.mark.parametrize("workflow", ["spin-up.yml", "setup-control-plane.yaml"])
+def test_every_panel_build_gets_the_operators_variables(workflow: str) -> None:
+    """Both workflows build the panel, and the later build replaces the
+    earlier one. A variable passed to only one of them would vanish with the
+    next spin-up or appear only after it."""
+    text = (CONTROL_PLANE.parent / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+    for name in ("STACK_LABEL", "STACK_ACCENT", "STACK_MESSAGE"):
+        assert f"{name}: ${{{{ vars.{name} }}}}" in text, f"{workflow} does not pass {name}"

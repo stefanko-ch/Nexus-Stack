@@ -30,6 +30,8 @@ On first visit Cloudflare Access redirects you to an email-OTP challenge.
 
 The top-right corner of every page shows who you are signed in as: your email address and your role. **Admin** is the stack operator, **User** is one of the people the stack was deployed for, and **Guest** can look but not act. On a narrow screen it moves above the logo.
 
+If whoever runs the stack has left a message, for example until when it is available, it appears in a box below the navigation on every page. The administrator sets it under [Settings](./settings.md#message-on-every-page).
+
 ## Navigation
 
 The top nav has seven sections:
@@ -43,7 +45,7 @@ The top nav has seven sections:
 | [Monitoring](./monitoring.md) | Inspect workflow logs, config, and runtime state |
 | [Secrets](./secrets.md) | Read-only view of Infisical secrets |
 | [Firewall](./firewall.md) | Open TCP ports for services that need direct access |
-| [Settings](./settings.md) | Server info, teardown schedule, lifecycle, notifications |
+| [Settings](./settings.md) | Server info, teardown schedule, notifications, message on every page |
 | [Integrations](./integrations.md) | Databricks sync and other third-party hookups |
 
 Each page is covered in its own short guide — linked above. Start with the [Dashboard](./dashboard.md) guide if you're brand new.
