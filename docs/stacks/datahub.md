@@ -51,7 +51,15 @@ GROUP BY c.country;
 
 **1. Log in** at `https://datahub.<domain>` as `datahub` with `DATAHUB_PASSWORD` from Infisical.
 
-**2. Save the database password.** Under **Data Sources**, tab **Secrets**, create `POSTGRES_PASSWORD` with the value from the Infisical folder `postgres`. DataHub stores it encrypted, and the recipe refers to it by name.
+**2. Give DataHub a login of its own.** Create a role with a password you choose:
+
+```sql
+CREATE ROLE nexus_datahub_reader LOGIN PASSWORD '<password>';
+```
+
+It needs no further rights. The recipe below reads table names, columns, keys, comments and view definitions, and PostgreSQL shows those to every role. The rows of your tables stay closed to it. Do not use `nexus-postgres` here: that is the administrator of the whole server.
+
+Then, in DataHub under **Data Sources**, tab **Secrets**, create `POSTGRES_READER_PASSWORD` with that password. DataHub stores it encrypted, and the recipe refers to it by name.
 
 **3. Create the source.** Under **Data Sources**, click **Create Source**, choose PostgreSQL, and enter this as the recipe (YAML):
 
@@ -61,8 +69,8 @@ source:
   config:
     host_port: "postgres:5432"
     database: postgres
-    username: nexus-postgres
-    password: "${POSTGRES_PASSWORD}"
+    username: nexus_datahub_reader
+    password: "${POSTGRES_READER_PASSWORD}"
     include_view_lineage: true
 ```
 

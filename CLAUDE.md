@@ -404,6 +404,7 @@ All service accounts MUST use the `nexus-` prefix to prevent default username gu
 - Service admin accounts: `nexus-redpanda`, `nexus-rustfs`
 - NEVER use default names like `admin`, `postgres`, `root`, or the service name alone
 - Application admin usernames use the configurable `$ADMIN_USERNAME` variable (from `variables.tf`)
+- **Exception: a name the product fixes.** Some products create their first account under a name no setting changes (`admin` in Druid, `datahub` in DataHub). Keep that name, generate its password, and say in a comment next to it that the product fixes the name.
 
 ### Adding New Stacks
 

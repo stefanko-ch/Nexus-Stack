@@ -69,7 +69,8 @@ services:
       - "8151:9002"
     # The login file in the image says `datahub:datahub`. It is replaced
     # before the server starts, from the environment, so that the password is
-    # neither in this file nor on a command line.
+    # neither in this file nor on a command line. DataHub fixes the name:
+    # its built-in administrator policies are written for that user.
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
