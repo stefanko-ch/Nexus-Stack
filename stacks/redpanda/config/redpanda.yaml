@@ -60,14 +60,8 @@ redpanda:
   # When true, this enables unsafe settings like fsync bypass (DATA LOSS RISK!)
   developer_mode: false
 
-# Cluster configuration
-cluster:
-  # Auto-create topics (useful for development, can be disabled in production)
-  auto_create_topics_enabled: true
-
-  # Storage settings - production defaults
-  # Development: 1 GiB, Production: 5 GiB
-  storage_min_free_bytes: 5368709120  # 5 GiB
+# Cluster properties such as auto_create_topics_enabled do not belong in this
+# file: Redpanda ignores them here. They are in .bootstrap.yaml next to it.
 
 # SASL authentication mechanisms
 # SCRAM-SHA-256 is recommended for compatibility and security

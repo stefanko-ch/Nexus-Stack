@@ -1,0 +1,17 @@
+# =============================================================================
+# Redpanda cluster properties, set once when the cluster is first created
+# =============================================================================
+# Redpanda reads this file on the first start with an empty data directory and
+# keeps the values in the cluster from then on. It is the only file it takes
+# cluster properties from: the same keys in redpanda.yaml are ignored.
+#
+# Later changes, by `rpk cluster config set` or the admin API, win over this
+# file, also after a restart.
+# =============================================================================
+
+# A producer may write to a topic that does not exist yet. redpanda-datagen
+# relies on it for test-events.
+auto_create_topics_enabled: true
+
+# Producers are refused below this much free disk space (5 GiB).
+storage_min_free_bytes: 5368709120

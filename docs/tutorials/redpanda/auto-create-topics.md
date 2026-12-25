@@ -6,7 +6,7 @@ order: 3
 
 # Toggle auto-create topics in Redpanda
 
-Redpanda has a cluster-wide setting that decides what happens when a producer writes to a topic that doesn't exist yet: either the topic is quietly created with default settings, or the write is rejected. On Nexus-Stack this is **on** by default (see `stacks/redpanda/config/redpanda.yaml`) — convenient for prototyping and streaming pipelines that create topics on the fly. You may want to flip it off in stricter environments where implicit creation hides typos and drift. This tutorial is the one curl call either way.
+Redpanda has a cluster-wide setting that decides what happens when a producer writes to a topic that doesn't exist yet: either the topic is quietly created with default settings, or the write is rejected. On Nexus-Stack this is **on** by default (see `stacks/redpanda/config/.bootstrap.yaml`) — convenient for prototyping and streaming pipelines that create topics on the fly. You may want to flip it off in stricter environments where implicit creation hides typos and drift. This tutorial is the one curl call either way.
 
 ## Prerequisites
 
@@ -83,7 +83,7 @@ For anything production-ish, **create topics explicitly**. Auto-creation is a co
 
 ## Scope
 
-This is persistent across Redpanda restarts. It survives `docker restart redpanda`. It does **not** survive `destroy-all` (a full teardown drops all cluster state). After a fresh `spin-up`, the setting reverts to whatever `stacks/redpanda/config/redpanda.yaml` says — currently `true`.
+This is persistent across Redpanda restarts. It survives `docker restart redpanda`. It does **not** survive a teardown, which removes the server with all cluster state. After a fresh `spin-up`, the setting is whatever `stacks/redpanda/config/.bootstrap.yaml` says — currently `true`.
 
 ## Next steps
 
