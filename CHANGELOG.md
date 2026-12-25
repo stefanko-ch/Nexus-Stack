@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.95.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.94.0...v0.95.0) (2026-12-25)
+
+
+### 🚀 Features
+
+* **control-plane:** Show an optional message on every page ([#1083](https://github.com/stefanko-ch/Nexus-Stack/issues/1083)) ([fa63e24](https://github.com/stefanko-ch/Nexus-Stack/commit/fa63e24639469303c3153f6ae3a43e6216534878))
+* **stacks:** Add Apache Druid and DataHub ([#1084](https://github.com/stefanko-ch/Nexus-Stack/issues/1084)) ([07b2673](https://github.com/stefanko-ch/Nexus-Stack/commit/07b2673d9950b171cd985beba978105cd9953cd7))
+* **stacks:** Add Apache Pinot for real-time analytics on event streams ([#1081](https://github.com/stefanko-ch/Nexus-Stack/issues/1081)) ([cbdc75a](https://github.com/stefanko-ch/Nexus-Stack/commit/cbdc75ab9825dacb89dfe855ab3b773db5403b62))
+
+
+### 🐛 Bug Fixes
+
+* **control-plane:** Show the version on stacks nobody manages from outside ([#1079](https://github.com/stefanko-ch/Nexus-Stack/issues/1079)) ([d1415e2](https://github.com/stefanko-ch/Nexus-Stack/commit/d1415e21499d7aff8cbc066dd9ad3de9d3e7a90e))
+* **stacks:** Let Redpanda create topics on first write, as configured ([#1082](https://github.com/stefanko-ch/Nexus-Stack/issues/1082)) ([f06635c](https://github.com/stefanko-ch/Nexus-Stack/commit/f06635cd5f1c2948c231ce807a81732607800528))
+
+
+### 📚 Documentation
+
+* **stacks:** Correct which data survives a teardown, and when Kestra logs a secret ([#1078](https://github.com/stefanko-ch/Nexus-Stack/issues/1078)) ([4cec91c](https://github.com/stefanko-ch/Nexus-Stack/commit/4cec91c6283965b2d93491326c9cd6a3c9ec7fb0))
+
 ## [0.94.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.93.2...v0.94.0) (2026-12-23)
 
 
