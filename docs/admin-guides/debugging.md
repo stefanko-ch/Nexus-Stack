@@ -376,7 +376,7 @@ Spin Up therefore compares each mounted file with what the container reads, and 
 If a file cannot be checked, the stack counts as failed and nothing in it is recreated. The step says why:
 
 - `is mounted into <service> but missing on the server`: put the file back, then run Spin Up again. Recreating the container does not help, because Docker creates an empty directory in place of the missing file.
-- `could not compare`: check on the server that the file can be read. If it can, recreate the container with the command above.
+- `could not compare`: check on the server that the file can be read. If it cannot, fix its permissions and run Spin Up again. If it can, recreate the container with the command above.
 
 A setup container whose name ends in `-init` is left alone while it is still running, because interrupting it can leave the setup half done. The other containers of the stack are recreated once it has finished. If it takes longer than seven minutes, the stack counts as failed.
 

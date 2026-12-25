@@ -531,9 +531,10 @@ up_stack() {{
             return 1
         fi
         read -r pid service <<< "$info"
+        # Before the next line: between two attempts an init has no process.
+        case "$service" in *-init) inits+=("$cid") ;; esac
         # 0: it has exited, a one-shot. Its next start reads the new file.
         [ "$pid" = "0" ] && continue
-        case "$service" in *-init) inits+=("$cid") ;; esac
         changed=""
         # Every mount is checked before anything is recreated: compose creates
         # a directory where a mounted file is missing, and that would hide it.
@@ -551,7 +552,7 @@ up_stack() {{
                 # The container may have stopped or restarted meanwhile. Then
                 # its next start reads the current file.
                 now=$(docker inspect -f '{{{{.State.Pid}}}}' "$cid" 2>/dev/null) || now=""
-                [ -n "$now" ] && [ "$now" != "$pid" ] && break
+                [ -n "$now" ] && [ "$now" != "$pid" ] && continue
                 echo "  ✗ $name: could not compare $dest in $service with the file on the server"
                 return 1
             fi
@@ -575,7 +576,11 @@ up_stack() {{
         # reason. How it ended does not matter here: it runs again below.
         deadline=$((SECONDS + {init_wait_s}))
         for cid in "${{inits[@]}}"; do
-            while state=$(docker inspect -f '{{{{.State.Status}}}}' "$cid" 2>/dev/null); do
+            while :; do
+                if ! state=$(docker inspect -f '{{{{.State.Status}}}}' "$cid" 2>/dev/null); then
+                    echo "  ✗ $name: could not inspect setup container $cid, so nothing was recreated"
+                    return 1
+                fi
                 case "$state" in running|restarting) ;; *) break ;; esac
                 if [ "$SECONDS" -ge "$deadline" ]; then
                     echo "  ✗ $name: a setup container is still $state after {init_wait_s}s, so nothing was recreated"
