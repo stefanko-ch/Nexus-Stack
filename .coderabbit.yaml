@@ -105,7 +105,9 @@ reviews:
           about these stacks take priority (CLAUDE.md, "Stack Tiers").
         - Service accounts MUST use the `nexus-` prefix
           (nexus-postgres, nexus-<service>). Flag `admin`, `postgres`,
-          `root` or service-name-alone usage.
+          `root` or service-name-alone usage, unless a comment next to
+          it says that the product fixes the name (`admin` in Druid,
+          `datahub` in DataHub).
         - Every service container gets `restart: unless-stopped` and
           joins `app-network` (external: true). Do NOT ask for
           `app-network` on a container that only its own stack uses (a

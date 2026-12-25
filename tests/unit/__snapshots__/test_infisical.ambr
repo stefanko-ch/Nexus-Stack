@@ -64,6 +64,16 @@
     }),
     'datacontract': dict({
     }),
+    'datahub': dict({
+      'DATAHUB_DB_PASSWORD': 'datahub_db_password-VALUE',
+      'DATAHUB_ENCRYPTION_KEY': 'datahub_encryption_key-VALUE',
+      'DATAHUB_PASSWORD': 'datahub_admin_password-VALUE',
+      'DATAHUB_SECRET': 'datahub_secret-VALUE',
+      'DATAHUB_SYSTEM_CLIENT_SECRET': 'datahub_system_client_secret-VALUE',
+      'DATAHUB_TOKEN_SALT': 'datahub_token_salt-VALUE',
+      'DATAHUB_TOKEN_SIGNING_KEY': 'datahub_token_signing_key-VALUE',
+      'DATAHUB_USERNAME': 'datahub',
+    }),
     'dify': dict({
       'DIFY_DB_PASSWORD': 'dify_db_password-VALUE',
       'DIFY_PASSWORD': 'dify_admin_password-VALUE',
@@ -93,6 +103,12 @@
     'dremio': dict({
       'DREMIO_PASSWORD': 'dremio_admin_password-VALUE',
       'DREMIO_USERNAME': 'nexus-admin',
+    }),
+    'druid': dict({
+      'DRUID_DB_PASSWORD': 'druid_db_password-VALUE',
+      'DRUID_PASSWORD': 'druid_admin_password-VALUE',
+      'DRUID_SYSTEM_PASSWORD': 'druid_system_password-VALUE',
+      'DRUID_USERNAME': 'admin',
     }),
     'duckdb': dict({
     }),

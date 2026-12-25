@@ -175,6 +175,16 @@ _FIELDS: tuple[tuple[str, str, str], ...] = (
     ("MILVUS_ROOT_PASS", "milvus_root_password", ""),
     ("FLUSS_PASS", "fluss_password", ""),
     ("PINOT_PASS", "pinot_password", ""),
+    ("DRUID_ADMIN_PASS", "druid_admin_password", ""),
+    ("DRUID_SYSTEM_PASS", "druid_system_password", ""),
+    ("DRUID_DB_PASS", "druid_db_password", ""),
+    ("DATAHUB_ADMIN_PASS", "datahub_admin_password", ""),
+    ("DATAHUB_DB_PASS", "datahub_db_password", ""),
+    ("DATAHUB_SECRET", "datahub_secret", ""),
+    ("DATAHUB_SYSTEM_CLIENT_SECRET", "datahub_system_client_secret", ""),
+    ("DATAHUB_TOKEN_SIGNING_KEY", "datahub_token_signing_key", ""),
+    ("DATAHUB_TOKEN_SALT", "datahub_token_salt", ""),
+    ("DATAHUB_ENCRYPTION_KEY", "datahub_encryption_key", ""),
     ("BASEROW_ADMIN_PASS", "baserow_admin_password", ""),
     ("DIRECTUS_SECRET", "directus_secret", ""),
     ("DIRECTUS_ADMIN_PASS", "directus_admin_password", ""),
@@ -429,6 +439,16 @@ class NexusConfig(BaseModel):
     milvus_root_password: str | None = None
     fluss_password: str | None = None
     pinot_password: str | None = None
+    druid_admin_password: str | None = None
+    druid_system_password: str | None = None
+    druid_db_password: str | None = None
+    datahub_admin_password: str | None = None
+    datahub_db_password: str | None = None
+    datahub_secret: str | None = None
+    datahub_system_client_secret: str | None = None
+    datahub_token_signing_key: str | None = None
+    datahub_token_salt: str | None = None
+    datahub_encryption_key: str | None = None
     baserow_admin_password: str | None = None
     directus_secret: str | None = None
     directus_admin_password: str | None = None

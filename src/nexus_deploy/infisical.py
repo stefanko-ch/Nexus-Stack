@@ -1552,6 +1552,38 @@ def compute_folders(config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
     )
     folders.append(
         FolderSpec(
+            "druid",
+            _filter_empty(
+                {
+                    # The name is fixed: druid-basic-security creates `admin`.
+                    "DRUID_USERNAME": "admin",
+                    "DRUID_PASSWORD": config.druid_admin_password,
+                    "DRUID_SYSTEM_PASSWORD": config.druid_system_password,
+                    "DRUID_DB_PASSWORD": config.druid_db_password,
+                }
+            ),
+        )
+    )
+    folders.append(
+        FolderSpec(
+            "datahub",
+            _filter_empty(
+                {
+                    # The name is fixed: DataHub's root user is `datahub`.
+                    "DATAHUB_USERNAME": "datahub",
+                    "DATAHUB_PASSWORD": config.datahub_admin_password,
+                    "DATAHUB_DB_PASSWORD": config.datahub_db_password,
+                    "DATAHUB_SECRET": config.datahub_secret,
+                    "DATAHUB_SYSTEM_CLIENT_SECRET": config.datahub_system_client_secret,
+                    "DATAHUB_TOKEN_SIGNING_KEY": config.datahub_token_signing_key,
+                    "DATAHUB_TOKEN_SALT": config.datahub_token_salt,
+                    "DATAHUB_ENCRYPTION_KEY": config.datahub_encryption_key,
+                }
+            ),
+        )
+    )
+    folders.append(
+        FolderSpec(
             "baserow",
             _filter_empty(
                 {

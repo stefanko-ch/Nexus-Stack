@@ -339,6 +339,18 @@ output "secrets" {
     fluss_password         = random_password.fluss.result
     pinot_password         = random_password.pinot.result
 
+    # Apache Druid, DataHub
+    druid_admin_password         = random_password.druid_admin.result
+    druid_system_password        = random_password.druid_system.result
+    druid_db_password            = random_password.druid_db.result
+    datahub_admin_password       = random_password.datahub_admin.result
+    datahub_db_password          = random_password.datahub_db.result
+    datahub_secret               = random_password.datahub_secret.result
+    datahub_system_client_secret = random_password.datahub_system_client.result
+    datahub_token_signing_key    = random_password.datahub_token_signing.result
+    datahub_token_salt           = random_password.datahub_token_salt.result
+    datahub_encryption_key       = random_password.datahub_encryption.result
+
     # Baserow, Directus, Grist, Arize Phoenix, ZenML
     baserow_admin_password  = random_password.baserow_admin.result
     directus_secret         = random_password.directus_secret.result

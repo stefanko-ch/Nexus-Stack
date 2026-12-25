@@ -2404,6 +2404,28 @@ _render_pinot = _single_secret_renderer(
     "pinot_password",
     "declaring a login with an empty password",
 )
+_render_druid = _multi_secret_renderer(
+    "Apache Druid",
+    {
+        "DRUID_ADMIN_PASSWORD": "druid_admin_password",
+        "DRUID_SYSTEM_PASSWORD": "druid_system_password",
+        "DRUID_DB_PASSWORD": "druid_db_password",
+    },
+    "starting Druid with an empty password",
+)
+_render_datahub = _multi_secret_renderer(
+    "DataHub",
+    {
+        "DATAHUB_ADMIN_PASSWORD": "datahub_admin_password",
+        "DATAHUB_DB_PASSWORD": "datahub_db_password",
+        "DATAHUB_SECRET": "datahub_secret",
+        "DATAHUB_SYSTEM_CLIENT_SECRET": "datahub_system_client_secret",
+        "DATAHUB_TOKEN_SERVICE_SIGNING_KEY": "datahub_token_signing_key",
+        "DATAHUB_TOKEN_SERVICE_SALT": "datahub_token_salt",
+        "DATAHUB_ENCRYPTION_KEY": "datahub_encryption_key",
+    },
+    "starting DataHub with its public default keys",
+)
 
 
 def _render_baserow(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
@@ -4017,6 +4039,8 @@ _SPECS: tuple[EnvSpec, ...] = (
     EnvSpec("milvus", _is_enabled("milvus"), _render_milvus),
     EnvSpec("fluss", _is_enabled("fluss"), _render_fluss),
     EnvSpec("pinot", _is_enabled("pinot"), _render_pinot),
+    EnvSpec("druid", _is_enabled("druid"), _render_druid),
+    EnvSpec("datahub", _is_enabled("datahub"), _render_datahub),
     EnvSpec("baserow", _is_enabled("baserow"), _render_baserow),
     EnvSpec("directus", _is_enabled("directus"), _render_directus),
     EnvSpec("grist", _is_enabled("grist"), _render_grist),

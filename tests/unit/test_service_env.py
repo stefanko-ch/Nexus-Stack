@@ -5364,7 +5364,8 @@ def test_bookstack_refuses_an_app_key_that_is_not_32_characters(
 
 
 # ---------------------------------------------------------------------------
-# DragonflyDB, Oracle Database Free, ArcadeDB, Milvus, Apache Fluss, Apache Pinot
+# DragonflyDB, Oracle Database Free, ArcadeDB, Milvus, Apache Fluss, Apache Pinot,
+# Apache Druid, DataHub
 # ---------------------------------------------------------------------------
 
 _SET_A_SECRETS = {
@@ -5377,6 +5378,16 @@ _SET_A_SECRETS = {
     "milvus_root_password": "MilRoot1",
     "fluss_password": "Fluss1",
     "pinot_password": "Pinot1",
+    "druid_admin_password": "DdDruidAdminPassword",
+    "druid_system_password": "DdDruidSystemPassword",
+    "druid_db_password": "DdDruidDbPassword",
+    "datahub_admin_password": "DdDatahubAdminPassword",
+    "datahub_db_password": "DdDatahubDbPassword",
+    "datahub_secret": "DdDatahubSecret",
+    "datahub_system_client_secret": "DdDatahubSystemClientSecret",
+    "datahub_token_signing_key": "DdDatahubTokenSigningKey",
+    "datahub_token_salt": "DdDatahubTokenSalt",
+    "datahub_encryption_key": "DdDatahubEncryptionKey",
 }
 
 
@@ -5391,6 +5402,20 @@ def test_set_a_stacks_render_their_env(full_config: NexusConfig, full_env: Boots
         "_render_milvus": {"MILVUS_PASSWORD": "MilUser1", "MILVUS_ROOT_PASSWORD": "MilRoot1"},
         "_render_fluss": {"FLUSS_PASSWORD": "Fluss1"},
         "_render_pinot": {"PINOT_PASSWORD": "Pinot1"},
+        "_render_druid": {
+            "DRUID_ADMIN_PASSWORD": "DdDruidAdminPassword",
+            "DRUID_SYSTEM_PASSWORD": "DdDruidSystemPassword",
+            "DRUID_DB_PASSWORD": "DdDruidDbPassword",
+        },
+        "_render_datahub": {
+            "DATAHUB_ADMIN_PASSWORD": "DdDatahubAdminPassword",
+            "DATAHUB_DB_PASSWORD": "DdDatahubDbPassword",
+            "DATAHUB_SECRET": "DdDatahubSecret",
+            "DATAHUB_SYSTEM_CLIENT_SECRET": "DdDatahubSystemClientSecret",
+            "DATAHUB_TOKEN_SERVICE_SIGNING_KEY": "DdDatahubTokenSigningKey",
+            "DATAHUB_TOKEN_SERVICE_SALT": "DdDatahubTokenSalt",
+            "DATAHUB_ENCRYPTION_KEY": "DdDatahubEncryptionKey",
+        },
     }
     for renderer, env_vars in expected.items():
         rendered = getattr(service_env, renderer)(config, full_env)
@@ -5410,6 +5435,16 @@ def test_set_a_stacks_render_their_env(full_config: NexusConfig, full_env: Boots
         ("_render_milvus", "milvus_root_password", "MILVUS_ROOT_PASSWORD"),
         ("_render_fluss", "fluss_password", "FLUSS_PASSWORD"),
         ("_render_pinot", "pinot_password", "PINOT_PASSWORD"),
+        ("_render_druid", "druid_admin_password", "DRUID_ADMIN_PASSWORD"),
+        ("_render_druid", "druid_system_password", "DRUID_SYSTEM_PASSWORD"),
+        ("_render_druid", "druid_db_password", "DRUID_DB_PASSWORD"),
+        ("_render_datahub", "datahub_admin_password", "DATAHUB_ADMIN_PASSWORD"),
+        ("_render_datahub", "datahub_db_password", "DATAHUB_DB_PASSWORD"),
+        ("_render_datahub", "datahub_secret", "DATAHUB_SECRET"),
+        ("_render_datahub", "datahub_system_client_secret", "DATAHUB_SYSTEM_CLIENT_SECRET"),
+        ("_render_datahub", "datahub_token_signing_key", "DATAHUB_TOKEN_SERVICE_SIGNING_KEY"),
+        ("_render_datahub", "datahub_token_salt", "DATAHUB_TOKEN_SERVICE_SALT"),
+        ("_render_datahub", "datahub_encryption_key", "DATAHUB_ENCRYPTION_KEY"),
     ],
 )
 @pytest.mark.parametrize("bad", ["", "a b", "a'b"])
@@ -5434,7 +5469,16 @@ def test_set_a_stacks_are_registered() -> None:
     from nexus_deploy import service_env
 
     names = {spec.service_name for spec in service_env._SPECS}
-    assert {"dragonfly", "oracle", "arcadedb", "milvus", "fluss", "pinot"} <= names
+    assert {
+        "dragonfly",
+        "oracle",
+        "arcadedb",
+        "milvus",
+        "fluss",
+        "pinot",
+        "druid",
+        "datahub",
+    } <= names
 
 
 # ---------------------------------------------------------------------------
