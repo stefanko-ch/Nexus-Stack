@@ -29,6 +29,9 @@ R7. ``set -a`` + ``source /opt/docker-server/stacks/.env`` exports
     image-version pins to the compose-up environment.
 R8. RESULT line emitted at end with started/failed counts; orchestrator
     parses it instead of grepping stdout for emoji.
+
+A container that keeps running through a redeploy is recreated when a file
+mounted into it changed (#811); see ``up_stack`` in the rendered script.
 """
 
 from __future__ import annotations
@@ -273,6 +276,7 @@ def render_remote_script(
     kestra_storage_prep: bool = False,
     stacks_dir: str = _REMOTE_STACKS_DIR,
     global_env: str = _REMOTE_GLOBAL_ENV,
+    proc_dir: str = "/proc",
 ) -> str:
     """Render the bash that does parallel ``docker compose up`` + verify.
 
@@ -293,6 +297,8 @@ def render_remote_script(
          a virtual-service-mapping convention, not a startup-order
          constraint.) Each leaf invocation also applies
          ``-f docker-compose.firewall.yml`` when present on disk.
+         Each background job then recreates the containers that
+         still read an old copy of a mounted file (#811).
       4. ``wait`` each PID, then verify the container is in
          ``docker ps`` (R4 — fixed-string + line-exact grep). The
          rendered bash splits per-service ✓ to stdout and ✗ to
@@ -307,6 +313,7 @@ def render_remote_script(
     """
     stacks_q = shlex.quote(stacks_dir)
     env_q = shlex.quote(global_env)
+    proc_q = shlex.quote(proc_dir)
     parents_q = " ".join(shlex.quote(p) for p in parents)
     leaves_q = " ".join(shlex.quote(le) for le in leaves)
 
@@ -442,6 +449,7 @@ fi
 
 STACKS_DIR={stacks_q}
 GLOBAL_ENV={env_q}
+PROC_DIR={proc_q}
 
 # Source image-version pins so compose-up sees the right tags.
 if [ -f "$GLOBAL_ENV" ]; then
@@ -460,6 +468,62 @@ PIDS=()
 NAMES=()
 UP_NAMES=()
 
+# Start one stack, then recreate the containers whose mounted files changed
+# (#811). Arguments: the stack, then any `-f` options for compose.
+#
+# A bind mount of a single file holds on to the file it found when the
+# container started. The sync replaces files instead of rewriting them, and
+# `up -d` leaves a container alone whose definition did not change. So a
+# container that lives through a redeploy goes on reading the old file, and
+# nothing reports it. $PROC_DIR/<pid>/root is the container's own view of its
+# files, so comparing against it finds exactly those containers. A file that
+# was replaced by an identical one is not a reason to recreate anything.
+#
+# Only files are compared. A mounted directory always shows its current
+# content.
+#
+# Every failure is handled explicitly, because `set -e` does not apply inside
+# a function whose status the caller tests.
+up_stack() {{
+    local name=$1 ids cid info pid service mounts src dest rc
+    local stale=()
+    shift
+    cd "$STACKS_DIR/$name" || return 1
+    docker compose "$@" up -d --build 2>&1 || return
+    # Without orphans: a container left behind by a removed service cannot be
+    # recreated from the current compose file.
+    if ! ids=$(docker compose "$@" ps -q --orphans=false); then
+        echo "  ✗ $name: could not list its containers to check their mounted files"
+        return 1
+    fi
+    for cid in $ids; do
+        if ! info=$(docker inspect -f '{{{{.State.Pid}}}} {{{{index .Config.Labels "com.docker.compose.service"}}}}' "$cid" 2>/dev/null) \
+           || ! mounts=$(docker inspect -f '{{{{range .Mounts}}}}{{{{if eq .Type "bind"}}}}{{{{.Source}}}}|{{{{.Destination}}}}{{{{println}}}}{{{{end}}}}{{{{end}}}}' "$cid" 2>/dev/null); then
+            echo "  ⚠ $name: could not inspect container $cid, its mounted files were not checked"
+            continue
+        fi
+        read -r pid service <<< "$info"
+        # 0: it has exited, a one-shot. Its next start reads the new file.
+        [ "$pid" = "0" ] && continue
+        while IFS='|' read -r src dest; do
+            case "$src" in "$STACKS_DIR/$name/"*) ;; *) continue ;; esac
+            [ -f "$src" ] || continue
+            rc=0
+            cmp -s -- "$src" "$PROC_DIR/$pid/root$dest" || rc=$?
+            if [ "$rc" -eq 1 ]; then
+                echo "  ↻ $name: ${{src#"$STACKS_DIR/$name/"}} changed, recreating $service"
+                stale+=("$service")
+                break
+            elif [ "$rc" -ne 0 ]; then
+                echo "  ⚠ $name: could not compare $dest in $service with the file on the server"
+            fi
+        done <<< "$mounts"
+    done
+    if [ "${{#stale[@]}}" -gt 0 ]; then
+        docker compose "$@" up -d --force-recreate --no-deps "${{stale[@]}}" 2>&1 || return
+    fi
+}}
+
 # 1. Start parent stacks (parallel — see docstring for why no barrier
 #    between parents and leaves).
 # A missing parent compose.yml is a real configuration error: a
@@ -468,7 +532,7 @@ UP_NAMES=()
 # unify the two tiers (parent + leaf) so both treat it as failed.
 for svc in "${{PARENTS[@]}}"; do
     if [ -f "$STACKS_DIR/$svc/docker-compose.yml" ]; then
-        ( cd "$STACKS_DIR/$svc" && docker compose up -d --build 2>&1 ) &
+        up_stack "$svc" &
         PIDS+=($!)
         NAMES+=("$svc")
     else
@@ -485,9 +549,9 @@ for svc in "${{LEAVES[@]}}"; do
         continue
     fi
     if [ -f "$STACKS_DIR/$svc/docker-compose.firewall.yml" ]; then
-        ( cd "$STACKS_DIR/$svc" && docker compose -f docker-compose.yml -f docker-compose.firewall.yml up -d --build 2>&1 ) &
+        up_stack "$svc" -f docker-compose.yml -f docker-compose.firewall.yml &
     else
-        ( cd "$STACKS_DIR/$svc" && docker compose up -d --build 2>&1 ) &
+        up_stack "$svc" &
     fi
     PIDS+=($!)
     NAMES+=("$svc")

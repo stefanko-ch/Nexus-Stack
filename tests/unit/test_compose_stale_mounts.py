@@ -1,0 +1,244 @@
+"""A container that still reads an old copy of a mounted file is recreated (#811).
+
+The rendered compose-up script runs for real against a stand-in `docker` on
+PATH and a stand-in /proc, in which each test lays out what the container
+sees. What the script does about it is read from the recorded docker calls.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from nexus_deploy import compose_runner
+
+
+def _bash_version() -> tuple[int, int]:
+    out = subprocess.run(
+        ["bash", "-c", "echo ${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    return int(out[0]), int(out[1])
+
+
+# As in test_compose_init_containers.py: the script expands possibly empty
+# arrays under `set -u`, which bash only allows from 4.4 on.
+pytestmark = pytest.mark.skipif(
+    _bash_version() < (4, 4), reason="needs bash 4.4+, as the server has"
+)
+
+# `docker` stand-in, driven by the JSON file $FAKE_DOCKER_STATE. Every call is
+# appended to $FAKE_DOCKER_CALLS.
+_FAKE_DOCKER = r"""#!/usr/bin/env python3
+import json, os, sys
+state = json.load(open(os.environ["FAKE_DOCKER_STATE"]))
+args = sys.argv[1:]
+with open(os.environ["FAKE_DOCKER_CALLS"], "a") as calls:
+    calls.write(" ".join(args) + "\n")
+containers = state["containers"]
+if args[:1] == ["compose"]:
+    if "up" in args:
+        sys.exit(state.get("recreate_rc", 0) if "--force-recreate" in args else 0)
+    if "ps" in args:
+        if state.get("ps_fails"):
+            sys.exit(1)
+        print("\n".join(containers))
+    elif "config" in args:
+        print("grafana")
+elif args[:1] == ["ps"]:
+    print("grafana")
+elif args[:1] == ["inspect"]:
+    c = containers[args[-1]]
+    if c.get("gone"):
+        sys.exit(1)
+    if ".Mounts" in args[2]:
+        print("".join(f"{src}|{dest}\n" for src, dest in c["mounts"]))
+    else:
+        print(c["pid"], c["service"])
+"""
+
+
+class Server:
+    """A server with one deployed stack, `grafana`, and its containers."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.stacks = tmp_path / "stacks"
+        self.stack = self.stacks / "grafana"
+        self.stack.mkdir(parents=True)
+        (self.stack / "docker-compose.yml").write_text("services: {}\n")
+        self.state: dict[str, Any] = {"containers": {}}
+
+    def container(
+        self, service: str, pid: int, mounts: list[tuple[Path, str]], **extra: Any
+    ) -> None:
+        self.state["containers"][f"id-{service}"] = {
+            "service": service,
+            "pid": pid,
+            "mounts": [(str(src), dest) for src, dest in mounts],
+            **extra,
+        }
+
+    def sees(self, pid: int, dest: str, content: str) -> None:
+        path = self.tmp / "proc" / str(pid) / "root" / dest.lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+
+    def host_file(self, name: str, content: str) -> Path:
+        path = self.stack / name
+        path.write_text(content)
+        return path
+
+    def deploy(self) -> tuple[str, list[str]]:
+        """Run the script; return its output and the forced recreations."""
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "docker"
+        fake.write_text(_FAKE_DOCKER)
+        fake.chmod(0o755)
+        state_file = self.tmp / "state.json"
+        state_file.write_text(json.dumps(self.state))
+        calls = self.tmp / "calls"
+        script = compose_runner.render_remote_script(
+            parents=[],
+            leaves=["grafana"],
+            stacks_dir=str(self.stacks),
+            global_env=str(self.stacks / ".env"),
+            proc_dir=str(self.tmp / "proc"),
+        )
+        done = subprocess.run(
+            ["bash", "-c", script],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+            env={
+                **os.environ,
+                "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                "FAKE_DOCKER_STATE": str(state_file),
+                "FAKE_DOCKER_CALLS": str(calls),
+            },
+        )
+        assert done.returncode == 0, done.stderr
+        recreated = [c for c in calls.read_text().splitlines() if "--force-recreate" in c]
+        return done.stdout + done.stderr, recreated
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Server:
+    return Server(tmp_path)
+
+
+def test_only_the_container_with_the_old_file_is_recreated(server: Server) -> None:
+    prometheus = server.host_file("prometheus.yml", "new\n")
+    loki = server.host_file("loki-config.yml", "same\n")
+    server.container("prometheus", 11, [(prometheus, "/etc/prometheus/prometheus.yml")])
+    server.container("loki", 12, [(loki, "/etc/loki/config.yml")])
+    server.sees(11, "/etc/prometheus/prometheus.yml", "old\n")
+    server.sees(12, "/etc/loki/config.yml", "same\n")
+
+    out, recreated = server.deploy()
+
+    assert recreated == ["compose up -d --force-recreate --no-deps prometheus"]
+    assert "grafana: prometheus.yml changed, recreating prometheus" in out
+    assert "RESULT started=1 failed=0" in out
+
+
+def test_two_old_files_recreate_their_container_once(server: Server) -> None:
+    a = server.host_file("a.conf", "new\n")
+    b = server.host_file("b.conf", "new\n")
+    server.container("proxy", 11, [(a, "/a"), (b, "/b")])
+    server.sees(11, "/a", "old\n")
+    server.sees(11, "/b", "old\n")
+
+    _, recreated = server.deploy()
+
+    assert recreated == ["compose up -d --force-recreate --no-deps proxy"]
+
+
+def test_unchanged_files_recreate_nothing(server: Server) -> None:
+    """The sync replaces every file on every deploy. Only content counts."""
+    conf = server.host_file("prometheus.yml", "same\n")
+    server.container("prometheus", 11, [(conf, "/etc/prometheus/prometheus.yml")])
+    server.sees(11, "/etc/prometheus/prometheus.yml", "same\n")
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "⚠" not in out
+
+
+def test_what_is_not_a_deployed_file_is_not_compared(server: Server) -> None:
+    """Directories, paths outside the stack's folder, exited containers."""
+    (server.stack / "provisioning").mkdir()
+    outside = server.tmp / "data.db"
+    outside.write_text("host\n")
+    server.container(
+        "grafana",
+        11,
+        [(server.stack / "provisioning", "/etc/grafana/provisioning"), (outside, "/data.db")],
+    )
+    server.sees(11, "/data.db", "container\n")
+    conf = server.host_file("init.sh", "new\n")
+    server.container("grafana-setup", 0, [(conf, "/init.sh")])
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "⚠" not in out
+
+
+def test_the_firewall_override_survives_the_recreation(server: Server) -> None:
+    (server.stack / "docker-compose.firewall.yml").write_text("services: {}\n")
+    conf = server.host_file("prometheus.yml", "new\n")
+    server.container("prometheus", 11, [(conf, "/p.yml")])
+    server.sees(11, "/p.yml", "old\n")
+
+    _, recreated = server.deploy()
+
+    assert recreated == [
+        "compose -f docker-compose.yml -f docker-compose.firewall.yml"
+        " up -d --force-recreate --no-deps prometheus"
+    ]
+
+
+def test_a_failed_recreation_fails_the_stack(server: Server) -> None:
+    conf = server.host_file("prometheus.yml", "new\n")
+    server.container("prometheus", 11, [(conf, "/p.yml")])
+    server.sees(11, "/p.yml", "old\n")
+    server.state["recreate_rc"] = 7
+
+    out, _ = server.deploy()
+
+    assert "grafana compose up failed (rc=7)" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_a_stack_that_cannot_be_checked_fails(server: Server) -> None:
+    server.state["ps_fails"] = True
+
+    out, _ = server.deploy()
+
+    assert "could not list its containers" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_a_file_or_container_that_cannot_be_read_is_reported(server: Server) -> None:
+    """Not a reason to recreate, or it would happen on every deploy."""
+    conf = server.host_file("prometheus.yml", "new\n")
+    server.container("prometheus", 11, [(conf, "/missing.yml")])
+    server.container("loki", 12, [], gone=True)
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "could not compare /missing.yml in prometheus" in out
+    assert "could not inspect container id-loki" in out
+    assert "RESULT started=1 failed=0" in out

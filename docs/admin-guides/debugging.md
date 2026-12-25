@@ -363,6 +363,20 @@ docker compose down
 docker compose up -d
 ```
 
+### A changed configuration file
+
+Many stacks mount single files from their folder, for example `prometheus.yml` in `grafana`. A running container holds on to the file it started with. When a deploy replaces the file, `docker compose up -d` alone leaves the container on the old one.
+
+Spin Up therefore compares each mounted file with what the container reads, and recreates only the containers whose file has different content. The **Deploy stacks** step shows it:
+
+```text
+  ↻ grafana: prometheus.yml changed, recreating prometheus
+```
+
+`could not compare` in the same place means that this file was not checked. If you suspect an old copy, recreate the container with the command above.
+
+Mounted directories are not checked. The container always sees their current files, but a program that reads its configuration only at the start needs a restart to pick them up.
+
 Stacks that call Ollama (`ollama`, `litellm`, `langflow`, `flowise`, `open-notebook`, `anythingllm`, `perplexica`, `gpt-researcher`; the list is `_OLLAMA_CLIENTS` in `src/nexus_deploy/compose_runner.py`) join the external `ollama-internal` network. The spin-up creates it. If Compose reports that the network was declared as external but could not be found, create it first:
 
 ```bash
