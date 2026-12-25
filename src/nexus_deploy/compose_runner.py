@@ -568,6 +568,10 @@ up_stack() {{
     done
     if [ "${{#stale[@]}}" -gt 0 ]; then
         docker compose "$@" up -d --force-recreate --no-deps "${{stale[@]}}" 2>&1 || return
+        # Once more for the whole stack: a one-shot setup may have finished
+        # against the container just replaced. This starts it again, after
+        # the health checks it depends on.
+        docker compose "$@" up -d 2>&1 || return
     fi
 }}
 

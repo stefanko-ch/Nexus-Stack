@@ -45,7 +45,9 @@ with open(os.environ["FAKE_DOCKER_CALLS"], "a") as calls:
 containers = state["containers"]
 if args[:1] == ["compose"]:
     if "up" in args:
-        sys.exit(state.get("recreate_rc", 0) if "--force-recreate" in args else 0)
+        if "--force-recreate" in args:
+            sys.exit(state.get("recreate_rc", 0))
+        sys.exit(0 if "--build" in args else state.get("second_up_rc", 0))
     if "ps" in args:
         if state.get("ps_fails"):
             sys.exit(1)
@@ -156,6 +158,33 @@ def test_only_the_container_with_the_old_file_is_recreated(server: Server) -> No
     assert recreated == ["compose up -d --force-recreate --no-deps prometheus"]
     assert "grafana: prometheus.yml changed, recreating prometheus" in out
     assert "RESULT started=1 failed=0" in out
+
+
+def test_the_stack_is_brought_up_again_after_a_recreation(server: Server) -> None:
+    """So that a setup container runs against the new container, not the old."""
+    conf = server.host_file("embedEtcd.yaml", "new\n")
+    server.container("milvus", 11, [(conf, "/e.yaml")])
+    server.sees(11, "/e.yaml", "old\n")
+
+    server.deploy()
+
+    ups = [c for c in (server.tmp / "calls").read_text().splitlines() if " up " in c]
+    assert ups == [
+        "compose up -d --build",
+        "compose up -d --force-recreate --no-deps milvus",
+        "compose up -d",
+    ]
+
+
+def test_a_failure_to_bring_the_stack_up_again_fails_it(server: Server) -> None:
+    conf = server.host_file("embedEtcd.yaml", "new\n")
+    server.container("milvus", 11, [(conf, "/e.yaml")])
+    server.sees(11, "/e.yaml", "old\n")
+    server.state["second_up_rc"] = 5
+
+    out, _ = server.deploy()
+
+    assert "grafana compose up failed (rc=5)" in out
 
 
 def test_two_old_files_recreate_their_container_once(server: Server) -> None:
