@@ -60,8 +60,10 @@ elif args[:1] == ["inspect"]:
         sys.exit(1)
     if ".Mounts" in args[2]:
         print("".join(f"{src}|{dest}\n" for src, dest in c["mounts"]))
-    else:
+    elif ".Config.Labels" in args[2]:
         print(c["pid"], c["service"])
+    else:
+        print(c.get("pid_later", c["pid"]))
 """
 
 
@@ -119,8 +121,13 @@ class Server:
             text=True,
             check=False,
             timeout=30,
+            # Without pytest-cov's variables, as in test_compose_init_containers.py.
             env={
-                **os.environ,
+                **{
+                    k: v
+                    for k, v in os.environ.items()
+                    if not k.startswith(("COV_CORE_", "COVERAGE_"))
+                },
                 "PATH": f"{bin_dir}:{os.environ['PATH']}",
                 "FAKE_DOCKER_STATE": str(state_file),
                 "FAKE_DOCKER_CALLS": str(calls),
@@ -230,15 +237,77 @@ def test_a_stack_that_cannot_be_checked_fails(server: Server) -> None:
     assert "RESULT started=0 failed=1" in out
 
 
-def test_a_file_or_container_that_cannot_be_read_is_reported(server: Server) -> None:
-    """Not a reason to recreate, or it would happen on every deploy."""
+def test_a_file_that_cannot_be_compared_fails_the_stack(server: Server) -> None:
     conf = server.host_file("prometheus.yml", "new\n")
     server.container("prometheus", 11, [(conf, "/missing.yml")])
-    server.container("loki", 12, [], gone=True)
 
     out, recreated = server.deploy()
 
     assert recreated == []
     assert "could not compare /missing.yml in prometheus" in out
-    assert "could not inspect container id-loki" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_a_container_that_restarted_meanwhile_is_no_failure(server: Server) -> None:
+    conf = server.host_file("prometheus.yml", "new\n")
+    server.container("prometheus", 11, [(conf, "/p.yml")], pid_later=12)
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
     assert "RESULT started=1 failed=0" in out
+
+
+def test_a_container_that_cannot_be_inspected_fails_the_stack(server: Server) -> None:
+    server.container("loki", 12, [], gone=True)
+
+    out, _ = server.deploy()
+
+    assert "could not inspect container id-loki" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_a_mounted_file_missing_on_the_server_fails_the_stack(server: Server) -> None:
+    server.container("prometheus", 11, [(server.stack / "gone.yml", "/p.yml")])
+    server.sees(11, "/p.yml", "old\n")
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "gone.yml is mounted into prometheus but missing on the server" in out
+    assert "RESULT started=0 failed=1" in out
+
+
+def test_a_running_init_container_is_not_interrupted(server: Server) -> None:
+    script = server.host_file("init.sh", "new\n")
+    server.container("openbao-init", 11, [(script, "/init.sh")])
+    server.sees(11, "/init.sh", "old\n")
+
+    out, recreated = server.deploy()
+
+    assert recreated == []
+    assert "openbao-init is still running and is left alone" in out
+
+
+@pytest.mark.parametrize("target", ["/opt/druid-37", "druid-37", "../opt/./druid-37"])
+def test_symlinks_are_followed_inside_the_container(server: Server, target: str) -> None:
+    conf = server.host_file("log4j2.xml", "new\n")
+    server.container("broker", 11, [(conf, "/opt/druid/conf/log4j2.xml")])
+    server.sees(11, "/opt/druid-37/conf/log4j2.xml", "old\n")
+    (server.tmp / "proc/11/root/opt/druid").symlink_to(target)
+
+    out, recreated = server.deploy()
+
+    assert recreated == ["compose up -d --force-recreate --no-deps broker"], out
+
+
+def test_a_symlink_loop_ends(server: Server) -> None:
+    conf = server.host_file("a.conf", "new\n")
+    server.container("proxy", 11, [(conf, "/loop/a.conf")])
+    root = server.tmp / "proc/11/root"
+    root.mkdir(parents=True)
+    (root / "loop").symlink_to("/loop")
+
+    out, _ = server.deploy()
+
+    assert "could not compare /loop/a.conf in proxy" in out

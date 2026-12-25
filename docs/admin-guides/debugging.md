@@ -373,7 +373,9 @@ Spin Up therefore compares each mounted file with what the container reads, and 
   ↻ grafana: prometheus.yml changed, recreating prometheus
 ```
 
-`could not compare` in the same place means that this file was not checked. If you suspect an old copy, recreate the container with the command above.
+If a file cannot be checked, the stack counts as failed and the step says why, for example `could not compare`. Recreate the container with the command above.
+
+A setup container whose name ends in `-init` is left alone while it is still running, because interrupting it can leave the setup half done.
 
 Mounted directories are not checked. The container always sees their current files, but a program that reads its configuration only at the start needs a restart to pick them up.
 

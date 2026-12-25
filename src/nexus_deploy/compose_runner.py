@@ -468,6 +468,31 @@ PIDS=()
 NAMES=()
 UP_NAMES=()
 
+# Print where path $2 of a container ends up below its root $1. Symlinks on the
+# way are followed inside that root: the kernel would follow an absolute one
+# on the server instead.
+path_in_container() {{
+    local root=$1 rest=$2 at="" part link hops=0
+    while [ -n "$rest" ]; do
+        part=${{rest%%/*}}
+        case "$rest" in */*) rest=${{rest#*/}} ;; *) rest="" ;; esac
+        case "$part" in
+            ""|.) continue ;;
+            ..) at=${{at%/*}}; continue ;;
+        esac
+        if [ -L "$root$at/$part" ]; then
+            hops=$((hops+1))
+            [ "$hops" -le 40 ] || return 1
+            link=$(readlink -- "$root$at/$part") || return 1
+            case "$link" in /*) at="" ;; esac
+            rest="$link${{rest:+/$rest}}"
+        else
+            at="$at/$part"
+        fi
+    done
+    printf '%s\n' "$root$at"
+}}
+
 # Start one stack, then recreate the containers whose mounted files changed
 # (#811). Arguments: the stack, then any `-f` options for compose.
 #
@@ -482,10 +507,13 @@ UP_NAMES=()
 # Only files are compared. A mounted directory always shows its current
 # content.
 #
+# A file that cannot be compared fails the stack: the container may be reading
+# an old copy, and a green deploy would hide that.
+#
 # Every failure is handled explicitly, because `set -e` does not apply inside
 # a function whose status the caller tests.
 up_stack() {{
-    local name=$1 ids cid info pid service mounts src dest rc
+    local name=$1 ids cid info pid now service mounts src dest seen rc
     local stale=()
     shift
     cd "$STACKS_DIR/$name" || return 1
@@ -499,24 +527,43 @@ up_stack() {{
     for cid in $ids; do
         if ! info=$(docker inspect -f '{{{{.State.Pid}}}} {{{{index .Config.Labels "com.docker.compose.service"}}}}' "$cid" 2>/dev/null) \
            || ! mounts=$(docker inspect -f '{{{{range .Mounts}}}}{{{{if eq .Type "bind"}}}}{{{{.Source}}}}|{{{{.Destination}}}}{{{{println}}}}{{{{end}}}}{{{{end}}}}' "$cid" 2>/dev/null); then
-            echo "  ⚠ $name: could not inspect container $cid, its mounted files were not checked"
-            continue
+            echo "  ✗ $name: could not inspect container $cid to check its mounted files"
+            return 1
         fi
         read -r pid service <<< "$info"
         # 0: it has exited, a one-shot. Its next start reads the new file.
         [ "$pid" = "0" ] && continue
         while IFS='|' read -r src dest; do
             case "$src" in "$STACKS_DIR/$name/"*) ;; *) continue ;; esac
-            [ -f "$src" ] || continue
-            rc=0
-            cmp -s -- "$src" "$PROC_DIR/$pid/root$dest" || rc=$?
-            if [ "$rc" -eq 1 ]; then
-                echo "  ↻ $name: ${{src#"$STACKS_DIR/$name/"}} changed, recreating $service"
-                stale+=("$service")
-                break
-            elif [ "$rc" -ne 0 ]; then
-                echo "  ⚠ $name: could not compare $dest in $service with the file on the server"
+            [ -d "$src" ] && continue
+            if [ ! -e "$src" ]; then
+                echo "  ✗ $name: ${{src#"$STACKS_DIR/$name/"}} is mounted into $service but missing on the server"
+                return 1
             fi
+            rc=0
+            seen=$(path_in_container "$PROC_DIR/$pid/root" "$dest") || seen=""
+            cmp -s -- "$src" "$seen" || rc=$?
+            if [ "$rc" -gt 1 ]; then
+                # The container may have stopped or restarted meanwhile. Then
+                # its next start reads the current file.
+                now=$(docker inspect -f '{{{{.State.Pid}}}}' "$cid" 2>/dev/null) || now=""
+                [ -n "$now" ] && [ "$now" != "$pid" ] && break
+                echo "  ✗ $name: could not compare $dest in $service with the file on the server"
+                return 1
+            fi
+            [ "$rc" -eq 0 ] && continue
+            case "$service" in
+                *-init)
+                    # Interrupting a one-shot setup can leave it half done for
+                    # good: openbao-init holds the only root token.
+                    echo "  ⚠ $name: ${{src#"$STACKS_DIR/$name/"}} changed, but $service is still running and is left alone"
+                    ;;
+                *)
+                    echo "  ↻ $name: ${{src#"$STACKS_DIR/$name/"}} changed, recreating $service"
+                    stale+=("$service")
+                    ;;
+            esac
+            break
         done <<< "$mounts"
     done
     if [ "${{#stale[@]}}" -gt 0 ]; then
