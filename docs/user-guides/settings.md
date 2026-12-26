@@ -99,7 +99,7 @@ For Kestra, the workspace decides what is in the `nexus-tutorials` namespace. On
 
 The Marimo notebooks for Spark, Iceberg and MLflow import small helper files from the same folder (`_nexus_spark.py` and others). Without the Marimo examples, those helpers are missing too.
 
-If a spin-up cannot read this setting, it adds no examples and says so in its log. The next one makes up for it.
+If a spin-up cannot read this setting, it adds no examples and says so in its log. The next spin-up that can read it adds the ones you chose. Not being able to read the setting never counts as having switched the examples off, so it does not remove any flows from Kestra.
 
 Both the administrator and the stack's user can change this. Guests cannot.
 

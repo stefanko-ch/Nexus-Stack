@@ -1845,3 +1845,25 @@ def test_without_seeds_the_seeded_flow_is_not_looked_for() -> None:
     )
     assert result.execution_state == "SUCCESS"
     assert not any("nexus-tutorials" in (c.request.url or "") for c in responses.calls)
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"), [(None, True), ("none", False), ("marimo", False), ("kestra", True)]
+)
+def test_cli_register_respects_the_examples_choice(
+    monkeypatch: pytest.MonkeyPatch, setting: str | None, expected: bool
+) -> None:
+    from unittest.mock import MagicMock
+
+    from nexus_deploy.__main__ import _kestra_register_system_flows
+
+    _set_required_env(monkeypatch)
+    monkeypatch.delenv("NEXUS_SEED_GROUPS", raising=False)
+    if setting is not None:
+        monkeypatch.setenv("NEXUS_SEED_GROUPS", setting)
+    monkeypatch.setattr("sys.stdin.read", lambda: '{"kestra_admin_password": "kp"}')
+    monkeypatch.setattr("nexus_deploy.__main__.SSHClient", MagicMock())
+    register = MagicMock(return_value=SystemFlowsResult(flows=(), execution_state="SUCCESS"))
+    monkeypatch.setattr("nexus_deploy.__main__.run_register_system_flows", register)
+    assert _kestra_register_system_flows([]) == 0
+    assert register.call_args.kwargs["expect_seeds"] is expected

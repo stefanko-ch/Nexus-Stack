@@ -9,6 +9,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { isGroupName } from '../../functions/api/_utils/seed-group-name.js';
+
 export interface SeedGroup {
 	name: string;
 	files: number;
@@ -32,6 +34,12 @@ function readGroups(): SeedGroup[] {
 	}
 	return readdirSync(root, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
+		.filter((entry) => {
+			// The API would refuse to save it, so do not offer it.
+			const usable = isGroupName(entry.name);
+			if (!usable) console.warn(`Example folder "${entry.name}" cannot be chosen: its name must be 1-63 of a-z, 0-9, - and _, and not all, none or unreadable.`);
+			return usable;
+		})
 		.map((entry) => ({ name: entry.name, files: countFiles(resolve(root, entry.name)) }))
 		.sort((a, b) => a.name.localeCompare(b.name));
 }

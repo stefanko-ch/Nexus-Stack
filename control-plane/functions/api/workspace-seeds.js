@@ -18,16 +18,10 @@
 import { logApiCall, logError } from './_utils/logger.js';
 import { requireOperator } from './_utils/require-operator.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
+import { isGroupName } from './_utils/seed-group-name.js';
 
 const CONFIG_KEY = 'seed_groups';
 const MAX_GROUPS = 50;
-
-// `all`, `none` and `unreadable` mean something else in the stored value.
-const RESERVED = new Set(['all', 'none', 'unreadable']);
-
-function isGroupName(name) {
-  return typeof name === 'string' && /^[a-z0-9_-]{1,63}$/.test(name) && !RESERVED.has(name);
-}
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {

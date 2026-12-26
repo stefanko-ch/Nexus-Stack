@@ -751,7 +751,9 @@ def run_register_system_flows(
     Keeping the tunnel concern outside this function makes the logic
     testable against ``responses``-mocked HTTP without an ssh roundtrip.
 
-    ``expect_seeds`` is False when the workspace gets no Kestra examples:
+    ``expect_seeds`` is False only when the owner chose to have no Kestra
+    examples (``SeedChoice.opted_out_of``), never on a guess, because
+    sync-seeds then deletes the flows of a folder that is gone:
     the pulls then tolerate the missing folders, and the seeded flow is
     not looked for.
 

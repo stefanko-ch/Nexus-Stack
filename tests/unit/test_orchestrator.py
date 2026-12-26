@@ -1159,9 +1159,15 @@ def test_no_examples_skips_both_seed_phases_and_keeps_the_hand_off(
 
 @pytest.mark.parametrize(
     ("setting", "expected"),
-    [("all", True), ("kestra,marimo", True), ("marimo", False), ("none", False)],
+    [
+        ("all", True),
+        ("kestra,marimo", True),
+        ("marimo", False),
+        ("none", False),
+        ("unreadable", True),
+    ],
 )
-def test_kestra_expects_the_examples_only_when_it_gets_them(
+def test_kestra_expects_the_examples_unless_the_owner_opted_out(
     orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPatch, setting: str, expected: bool
 ) -> None:
     from nexus_deploy.seeder import parse_seed_choice

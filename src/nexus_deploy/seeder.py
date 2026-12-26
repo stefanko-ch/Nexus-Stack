@@ -101,10 +101,13 @@ class SeedChoice:
 
     ``groups`` is None for all of them, and empty for none.
     ``skip_detail`` says why it is empty, for the deploy log.
+    ``is_known`` is False when the setting could not be read: nothing is
+    seeded then either, but nobody decided against the examples.
     """
 
     groups: frozenset[str] | None = None
     skip_detail: str = ""
+    is_known: bool = True
 
     @property
     def is_none(self) -> bool:
@@ -112,6 +115,16 @@ class SeedChoice:
 
     def includes(self, group: str) -> bool:
         return self.groups is None or group in self.groups
+
+    def opted_out_of(self, group: str) -> bool:
+        """True only when the owner's own choice leaves ``group`` out.
+
+        Kestra may treat a missing examples folder as intended, and delete
+        the flows that came from it, on that choice and nothing less. So an
+        unreadable setting is not an opt-out, and neither is a folder that
+        the checkout does not have.
+        """
+        return self.is_known and not self.includes(group)
 
 
 def parse_seed_choice(raw: str) -> SeedChoice:
@@ -127,7 +140,9 @@ def parse_seed_choice(raw: str) -> SeedChoice:
     if value == "none":
         return SeedChoice(frozenset(), "examples are switched off in the Control Plane settings")
     if value == "unreadable":
-        return SeedChoice(frozenset(), "the examples setting could not be read, none added")
+        return SeedChoice(
+            frozenset(), "the examples setting could not be read, none added", is_known=False
+        )
     groups = frozenset(g.strip() for g in value.split(",") if g.strip())
     return SeedChoice(groups, "" if groups else "no example group chosen")
 

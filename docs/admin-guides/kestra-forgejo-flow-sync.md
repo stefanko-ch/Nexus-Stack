@@ -28,7 +28,7 @@ The `nexus_seeds/` prefix is reserved for Nexus-Stack-shipped content; user-auth
 | `system.flow-sync` | Forgejo → Kestra | once at spin-up | Two tasks in one flow: `sync-seeds` pulls `nexus_seeds/kestra/flows/` → `nexus-tutorials.*`; `sync-user` pulls `kestra/flows/` → `my-flows.*`. Both `delete: true`, separate namespaces ensure no interference. |
 | `system.flow-export` | Kestra → Forgejo | every 10 minutes | Pushes `my-flows.*` only to `kestra/flows/`. Excludes `nexus-tutorials.*` (protects seeds) and `system.*` (echo-prevention). |
 
-**When the Kestra examples are switched off** ([Workspace Examples](../user-guides/settings.md#workspace-examples)), the spin-up registers `git-sync` and the `sync-seeds` task with `failOnMissingDirectory: false`, because `nexus_seeds/kestra/` may then be missing on purpose. `sync-seeds` keeps `delete: true`: if the folder is gone, the flows in `nexus-tutorials.*` go with it. If it is still there from an earlier spin-up, it is synced as before.
+**When the Kestra examples are switched off** ([Workspace Examples](../user-guides/settings.md#workspace-examples)), the spin-up registers `git-sync` and the `sync-seeds` task with `failOnMissingDirectory: false`, because `nexus_seeds/kestra/` may then be missing on purpose. `sync-seeds` keeps `delete: true`: if the folder is gone, the flows in `nexus-tutorials.*` go with it. If it is still there from an earlier spin-up, it is synced as before. Only the saved choice has this effect: when the spin-up cannot read the setting, both tasks stay strict, so a missing folder fails the sync instead of deleting flows.
 
 ## Design rationale
 

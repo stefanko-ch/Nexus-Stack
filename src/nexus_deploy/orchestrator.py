@@ -696,7 +696,7 @@ class Orchestrator:
                     branch=self.workspace_branch,
                     admin_email=kestra_username,
                     trigger_onboarding=trigger_onboarding,
-                    expect_seeds=self.seed_choice.includes("kestra"),
+                    expect_seeds=not self.seed_choice.opted_out_of("kestra"),
                 )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             return PhaseResult(

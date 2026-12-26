@@ -42,6 +42,21 @@ def test_nothing_is_seeded_and_the_log_says_why(raw: str) -> None:
     assert _groups(choice) == set()
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("all", False),
+        ("kestra", False),
+        ("marimo", True),
+        ("none", True),
+        # Nobody decided anything: Kestra must not delete flows on this.
+        ("unreadable", False),
+    ],
+)
+def test_only_a_saved_choice_opts_out(raw: str, expected: bool) -> None:
+    assert parse_seed_choice(raw).opted_out_of("kestra") is expected
+
+
 def test_a_selection_seeds_only_its_folders() -> None:
     assert _groups(parse_seed_choice("kestra,prefect")) == {"kestra", "prefect"}
 
@@ -135,13 +150,16 @@ def test_the_spin_up_hands_the_choice_to_the_deploy() -> None:
     assert env[SEED_GROUPS_ENV] == "${{ steps.seed-groups.outputs.groups }}"
 
 
-@pytest.mark.parametrize(("status", "expected"), [(0, "kestra"), (1, "unreadable")])
-def test_the_step_does_not_guess_when_the_script_fails(
-    tmp_path: Path, status: int, expected: str
+@pytest.mark.parametrize(
+    ("printed", "status", "expected"),
+    [("kestra", 0, "kestra"), ("marimo,prefect", 0, "marimo,prefect"), ("all", 1, "unreadable")],
+)
+def test_the_step_passes_on_what_the_script_prints_unless_it_fails(
+    tmp_path: Path, printed: str, status: int, expected: str
 ) -> None:
     script = tmp_path / ".github" / "scripts" / "read-seed-groups.sh"
     script.parent.mkdir(parents=True)
-    script.write_text(f'[ "$1" = nexus-a-b-ch-db ] && echo kestra\nexit {status}\n')
+    script.write_text(f'[ "$1" = nexus-a-b-ch-db ] && echo {printed}\nexit {status}\n')
     step = next(s for s in _spin_up_steps() if s.get("id") == "seed-groups")
     output = tmp_path / "out"
     done = subprocess.run(

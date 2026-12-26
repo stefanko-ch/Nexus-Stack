@@ -13,7 +13,7 @@
 # Exits non-zero, printing nothing on stdout, when the setting cannot be
 # read. The caller must not take that for `all`: seeding is create-only, so
 # examples written against the owner's choice stay in the workspace, while
-# a skipped seeding is made up for by the next spin-up.
+# a skipped seeding is made up for by the next spin-up that can read it.
 # =============================================================================
 set -euo pipefail
 
