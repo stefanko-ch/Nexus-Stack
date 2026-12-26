@@ -33,7 +33,8 @@ repos:
       - id: check-yaml
         # docker-compose & GH-Actions YAML allow document-fragments per file
         args: [--allow-multiple-documents]
-        # Skip files with templating that confuses the parser
+        # Skip files with templating that confuses the parser;
+        # tests/unit/test_compose_config.py checks them with docker compose
         exclude: ^stacks/.+/docker-compose\.yml$
       - id: check-toml
       - id: check-json
