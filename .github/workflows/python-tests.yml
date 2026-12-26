@@ -31,9 +31,10 @@
 name: "CI: Python Tests"
 
 # The tests also guard files outside src/: the lifecycle workflows and
-# actions (test_job_toolchain.py, test_install_opentofu.py) and the scripts
-# under .github/scripts/. A pull request that changes only those must run
-# them too.
+# actions (test_job_toolchain.py, test_install_opentofu.py), the scripts
+# under .github/scripts/ and the OpenTofu files (test_action_pins.py,
+# test_stack_conventions.py). A pull request that changes only those must
+# run them too.
 on:
   pull_request:
     paths:
@@ -41,6 +42,7 @@ on:
       - "tests/**"
       - "services.yaml"
       - "stacks/**"
+      - "tofu/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".python-version"
@@ -55,6 +57,7 @@ on:
       - "tests/**"
       - "services.yaml"
       - "stacks/**"
+      - "tofu/**"
       - "pyproject.toml"
       - "uv.lock"
       - ".python-version"
