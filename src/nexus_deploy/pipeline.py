@@ -58,6 +58,7 @@ from typing import TextIO
 
 from nexus_deploy import s3_persistence as _s3_persistence
 from nexus_deploy import s3_restore as _s3_restore
+from nexus_deploy import seeder as _seeder
 from nexus_deploy import setup as _setup
 from nexus_deploy import tfvars as _tfvars
 from nexus_deploy import tofu as _tofu
@@ -500,6 +501,7 @@ def run_pipeline(
             woodpecker_agent_secret=config.woodpecker_agent_secret,
             project_root=project_root,
             infisical_env=options.infisical_env,
+            seed_choice=_seeder.parse_seed_choice(os.environ.get(_seeder.SEED_GROUPS_ENV, "")),
         )
 
         pre_result = orchestrator.run_pre_bootstrap()
