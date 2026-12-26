@@ -56,7 +56,9 @@ if args[:1] == ["compose"] and "config" in args:
     print("\n".join(sorted(services)))
     sys.exit(0)
 if args[:1] == ["compose"] and "ps" in args:
-    if state.get("ps_fails"):
+    # `-a` is the lookup of an init container; the one without it lists the
+    # running containers for the check of their mounted files (#811).
+    if state.get("ps_fails") and "-a" in args:
         sys.exit(1)
     wanted = args[-1]
     for cid, c in state["init"].items():

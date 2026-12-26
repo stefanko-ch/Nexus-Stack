@@ -363,6 +363,25 @@ docker compose down
 docker compose up -d
 ```
 
+### A changed configuration file
+
+Many stacks mount single files from their folder, for example `prometheus.yml` in `grafana`. A running container holds on to the file it started with. When a deploy replaces the file, `docker compose up -d` alone leaves the container on the old one.
+
+Spin Up therefore compares each mounted file with what the container reads, and recreates only the containers whose file has different content. The **Deploy stacks** step shows it:
+
+```text
+  ↻ grafana: prometheus.yml changed, recreating prometheus
+```
+
+If a file cannot be checked, the stack counts as failed and nothing in it is recreated. The step says why:
+
+- `is mounted into <service> but missing on the server`: put the file back, then run Spin Up again. Recreating the container does not help, because Docker creates an empty directory in place of the missing file.
+- `could not compare`: check on the server that the file can be read. If it cannot, fix its permissions and run Spin Up again. If it can, recreate the container with the command above.
+
+A setup container whose name ends in `-init` is left alone while it is still running, because interrupting it can leave the setup half done. The other containers of the stack are recreated once it has finished. If it takes longer than seven minutes, the stack counts as failed.
+
+Mounted directories are not checked. The container always sees their current files, but a program that reads its configuration only at the start needs a restart to pick them up.
+
 Stacks that call Ollama (`ollama`, `litellm`, `langflow`, `flowise`, `open-notebook`, `anythingllm`, `perplexica`, `gpt-researcher`; the list is `_OLLAMA_CLIENTS` in `src/nexus_deploy/compose_runner.py`) join the external `ollama-internal` network. The spin-up creates it. If Compose reports that the network was declared as external but could not be found, create it first:
 
 ```bash
