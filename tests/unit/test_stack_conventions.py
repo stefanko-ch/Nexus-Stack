@@ -1096,6 +1096,21 @@ def test_an_override_is_what_the_lock_file_installs(overrides: Path) -> None:
 
 
 @pytest.mark.parametrize("overrides", _override_files(), ids=lambda p: p.parent.name)
+def test_a_package_an_override_keeps_out_is_not_locked(overrides: Path) -> None:
+    """`name ; python_version < "0"` is never true, so nothing is installed.
+
+    A recompile without `--override` would bring the package back.
+    """
+    kept_out = {
+        line.split(";")[0].strip().lower()
+        for line in overrides.read_text().splitlines()
+        if not line.startswith("#") and line.partition(";")[2].strip() == 'python_version < "0"'
+    }
+    back = kept_out & _pinned_lines(overrides.parent / "requirements.txt").keys()
+    assert not back, f"requirements.txt installs what overrides.txt keeps out: {sorted(back)}"
+
+
+@pytest.mark.parametrize("overrides", _override_files(), ids=lambda p: p.parent.name)
 def test_the_install_is_given_the_overrides_the_compile_was(overrides: Path) -> None:
     """Without `--override` uv rejects the lock file as unsatisfiable."""
     in_image = ""

@@ -22,3 +22,18 @@
 # oauthlib 4 by itself; a recompile without the override then still
 # resolves oauthlib >= 4.0.1.
 oauthlib==4.0.1
+
+# orjson has four open advisories and no fixed release (2026-12-26): 3.13.0,
+# the newest, can write past a buffer in dumps() (GHSA-x24x-6cph-g679,
+# GHSA-gxwc-9pfr-x84p), reuse the wrong object key in loads()
+# (GHSA-8w9h-qcf8-jg86) and read freed memory (GHSA-xx49-6mph-j9xm).
+#
+# Only the trino client asks for it, as a faster JSON parser: trino 0.340.0
+# imports it in a try block and falls back to Python's own json. The marker
+# below is never true, so orjson is not installed at all.
+#
+# While it is here, `uv pip check` inside the image reports that trino wants
+# orjson. That is this override, not a fault.
+#
+# Replace this entry with a lower bound once a fixed orjson is released.
+orjson ; python_version < "0"
