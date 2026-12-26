@@ -10,7 +10,12 @@ takes the network and is checked when a pin is changed.
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
+import subprocess
+import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +55,9 @@ def _unseen(text: str) -> list[str]:
     in the notation the line search reads.
     """
     seen = [v.split(" #")[0].strip().strip("\"'") for v in _external_uses(text)]
-    return sorted(set(_parsed_uses(yaml.safe_load(text))) - set(seen))
+    # Counted, not compared as sets: the same reference may also stand on a
+    # line of its own elsewhere in the file.
+    return sorted((Counter(_parsed_uses(yaml.safe_load(text))) - Counter(seen)).elements())
 
 
 def _all_uses() -> list[tuple[str, str]]:
@@ -82,6 +89,9 @@ def test_a_step_in_flow_notation_is_found() -> None:
     pinned = "actions/checkout@" + "a" * 40
     text = f"steps:\n  - uses: {pinned} # v5.1.0\n  - {{uses: actions/cache@v4}}\n"
     assert _unseen(text) == ["actions/cache@v4"]
+
+    twice = f"steps:\n  - uses: {pinned} # v5.1.0\n  - {{uses: {pinned}}}\n"
+    assert _unseen(twice) == [pinned]
 
 
 def test_one_version_of_each_action() -> None:
@@ -127,5 +137,72 @@ def test_the_server_installs_the_same_checked_cloudflared_as_the_runner() -> Non
 
     checksums = re.findall(r'CLOUDFLARED_SHA256="([0-9a-f]{64})"', tf)
     assert len(set(checksums)) == 2, "one checksum per architecture"
-    check = tf.index('cloudflared.deb" | sha256sum -c -')
-    assert tf.index("--output cloudflared.deb") < check < tf.index("dpkg -i cloudflared.deb")
+
+
+_PACKAGE = b"stands in for the package"
+
+_FAKES = {
+    "curl": f"""#!{sys.executable}
+import os, sys
+open(sys.argv[sys.argv.index("--output") + 1], "wb").write({_PACKAGE!r})
+open(os.environ["FAKE_LOG"], "a").write("download " + sys.argv[-1] + "\\n")
+""",
+    "dpkg": f"""#!{sys.executable}
+import os, sys
+if sys.argv[1] == "--print-architecture":
+    print(os.environ["FAKE_ARCH"])
+else:
+    open(os.environ["FAKE_LOG"], "a").write("install\\n")
+""",
+    # The real comparison; macOS may have no `sha256sum`.
+    "sha256sum": f"""#!{sys.executable}
+import hashlib, sys
+want, name = sys.stdin.read().split()
+sys.exit(hashlib.sha256(open(name, "rb").read()).hexdigest() != want)
+""",
+    "cloudflared": "#!/bin/sh\n",
+}
+
+
+@pytest.mark.parametrize("arch", ["amd64", "arm64"])
+@pytest.mark.parametrize("matches", [True, False])
+def test_the_server_installs_only_a_matching_package(
+    tmp_path: Path, arch: str, matches: bool
+) -> None:
+    """Runs the block from main.tf, as the server does: under `set -e`."""
+    tf = MAIN_TF.read_text(encoding="utf-8")
+    end = "command -v cloudflared"
+    start = tf.index('CLOUDFLARED_VERSION="')
+    block = tf[start : tf.index("\n", tf.index(end, start))]
+    if matches:
+        block = re.sub(r"[0-9a-f]{64}", hashlib.sha256(_PACKAGE).hexdigest(), block)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in _FAKES.items():
+        (bin_dir / name).write_text(body)
+        (bin_dir / name).chmod(0o755)
+    log = tmp_path / "log"
+    result = subprocess.run(
+        ["bash", "-c", f"set -e\n{block}\necho reached the end"],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_LOG": str(log),
+            "FAKE_ARCH": arch,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    download, *rest = log.read_text().splitlines()
+    assert download.endswith(f"/cloudflared-linux-{arch}.deb")
+    if matches:
+        assert result.returncode == 0, result.stderr
+        assert rest == ["install"]
+    else:
+        assert result.returncode != 0
+        assert rest == []
+        assert "does not match its pinned checksum" in result.stderr
+        assert "reached the end" not in result.stdout
