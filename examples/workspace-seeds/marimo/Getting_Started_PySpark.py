@@ -127,44 +127,40 @@ def _(df):
 def _(mo):
     mo.md(
         r"""
-        ## 4. Spark SQL via Ibis
+        ## 4. Spark SQL in a SQL cell
 
-        Marimo's `mo.sql(...)` cell needs an explicit engine for Spark.
-        We use [Ibis](https://ibis-project.org)' `pyspark` backend as
-        the bridge — it's the supported way to run Spark SQL in
-        Marimo's reactive SQL cells.
+        A SQL cell runs on Spark when its engine is `spark_sql`. The result
+        is a Spark DataFrame again. `Getting_Started_SparkSQL.py` shows more.
         """
     )
     return
 
 
 @app.cell
-def _(df, spark):
-    import ibis
+def _(df):
+    from _nexus_spark_sql import get_spark_sql
 
-    # Wrap the existing SparkSession so Ibis can route SQL through it.
-    con = ibis.pyspark.connect(spark)
+    spark_sql = get_spark_sql()
 
-    # Register the DataFrame as a temp view for SQL access. Ibis's
-    # PySpark backend expects a Spark SQL table name to query.
-    df.createOrReplaceTempView("employees")
-    return con, ibis
+    # SQL sees views, not Python variables. The name goes into the query as
+    # a variable, so that marimo re-runs the query when this cell changes.
+    employees_view = "employees"
+    df.createOrReplaceTempView(employees_view)
+    return employees_view, spark_sql
 
 
 @app.cell
-def _(con, mo):
-    # mo.sql() with a non-DuckDB engine renders the same paginated UI.
-    # Spark plans + executes server-side, results stream back via Arrow.
+def _(employees_view, mo, spark_sql):
     high_earners = mo.sql(
-        """
+        f"""
         SELECT department,
                COUNT(*) AS headcount,
                ROUND(AVG(salary), 0) AS avg_salary
-        FROM employees
+        FROM {employees_view}
         GROUP BY department
         ORDER BY avg_salary DESC
         """,
-        engine=con,
+        engine=spark_sql,
     )
     return (high_earners,)
 
