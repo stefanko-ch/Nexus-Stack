@@ -26,13 +26,15 @@ from typing import NamedTuple
 RELEASE_BRANCH = "release-please--branches--main"
 CONFIG = "release-please-config.json"
 
-SUBJECT = re.compile(r"^(?P<type>[a-zA-Z]+)(\([^)]*\))?!?: ")
+SUBJECT = re.compile(r"^(?P<type>[a-zA-Z]+)(\([^)]*\))?(?P<breaking>!)?: ")
+BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: ", re.MULTILINE)
 PR_NUMBER = re.compile(r"\(#(\d+)\)$")
 
 
 class Commit(NamedTuple):
     sha: str
     subject: str
+    body: str
 
 
 def git(*args: str) -> str:
@@ -49,11 +51,13 @@ def hidden_types(config: str) -> set[str]:
 
 def expected_commits(commits: list[Commit], hidden: set[str]) -> list[Commit]:
     """Everything but the hidden types. A subject without a type counts too:
-    Release Please leaves it out, and nobody would notice."""
+    Release Please leaves it out, and nobody would notice. So does a breaking
+    change of a hidden type, which Release Please lists all the same."""
     found = []
     for commit in commits:
         match = SUBJECT.match(commit.subject)
-        if match and match["type"].lower() in hidden:
+        breaking = (match and match["breaking"]) or BREAKING_FOOTER.search(commit.body)
+        if match and match["type"].lower() in hidden and not breaking:
             continue
         found.append(commit)
     return found
@@ -74,8 +78,8 @@ def mentions(notes: str, commit: Commit) -> bool:
 
 def main(sha: str, pull_requests: Path) -> int:
     tag = git("describe", "--tags", "--abbrev=0", "--match", "v*", sha).strip()
-    log = git("log", "--format=%H %s", f"{tag}..{sha}").splitlines()
-    commits = [Commit(*line.split(" ", 1)) for line in log]
+    log = git("log", "-z", "--format=%H%n%s%n%b", f"{tag}..{sha}").split("\0")
+    commits = [Commit(*entry.split("\n", 2)) for entry in log if entry]
     expected = expected_commits(commits, hidden_types(Path(CONFIG).read_text(encoding="utf-8")))
     if not expected:
         print(f"✅ Nothing since {tag} belongs in the release notes.")

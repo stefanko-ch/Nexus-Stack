@@ -128,6 +128,16 @@ def test_hidden_types_are_not_expected(repo: Repo) -> None:
     assert code == 0, output
 
 
+@pytest.mark.parametrize(
+    "message",
+    ["test!: Drop it (#1)", "test: Drop it (#1)\n\nWhy.\n\nBREAKING CHANGE: it is gone"],
+)
+def test_a_breaking_change_of_a_hidden_type_is_expected(repo: Repo, message: str) -> None:
+    sha = repo.commit(message)
+    assert repo.check(notes(), notes())[0] == 1
+    assert repo.check(notes(sha), notes(sha))[0] == 0
+
+
 def test_a_subject_without_a_type_is_expected(repo: Repo) -> None:
     repo.commit("Update files (#1)")
     code, output = repo.check(notes(), notes())
