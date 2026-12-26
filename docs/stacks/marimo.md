@@ -13,7 +13,7 @@ title: "Marimo"
 Marimo is a reactive Python notebook that's reproducible, git-friendly, and deployable as apps. Features include:
 - Reactive execution — cells auto-update when dependencies change
 - Git-friendly — notebooks stored as pure Python files (no JSON, no merge hell)
-- SQL support — built-in DuckDB for local analysis, Spark SQL via Ibis for cluster work
+- SQL support — built-in DuckDB for local analysis, Spark SQL in SQL cells for cluster work
 - Spark Connect pre-wired — talk to the cluster via `sc://spark-connect:15002`, no JDK or full pyspark in the client
 - Interactive UI elements — sliders, buttons, tables
 - Deploy as web apps or scripts
@@ -48,12 +48,13 @@ The Marimo container is a thin gRPC client — the driver-JVM lives in the dedic
 
 Notebooks live in `/app/notebooks`, bind-mounted from `/mnt/nexus-data/marimo/notebooks` on the host. A teardown copies it to R2 and the next spin-up restores it, so edits survive even when they were never pushed.
 
-Seven seed notebooks ship under `nexus_seeds/marimo/` and land in `/app/notebooks/<repo>/` on **first** Marimo container launch. The seeds live in the Forgejo workspace repo, and Marimo's entrypoint runs the `git clone` when `FORGEJO_REPO_URL` is set in its env — see [`stacks/marimo/docker-compose.yml`](../../stacks/marimo/docker-compose.yml). On a Marimo-only install without Forgejo you'll see an empty `/app/notebooks/` directory and need to author your own notebooks via the UI. With Forgejo enabled, open from `https://marimo.<your-domain>` and hit **Run all** on whichever seed matches what you're trying to learn:
+Eight seed notebooks ship under `nexus_seeds/marimo/` and land in `/app/notebooks/<repo>/` on **first** Marimo container launch. The seeds live in the Forgejo workspace repo, and Marimo's entrypoint runs the `git clone` when `FORGEJO_REPO_URL` is set in its env — see [`stacks/marimo/docker-compose.yml`](../../stacks/marimo/docker-compose.yml). On a Marimo-only install without Forgejo you'll see an empty `/app/notebooks/` directory and need to author your own notebooks via the UI. With Forgejo enabled, open from `https://marimo.<your-domain>` and hit **Run all** on whichever seed matches what you're trying to learn:
 
 > **Upgrade note:** Marimo's entrypoint only clones the workspace repo when `/app/notebooks/<repo>/.git` is **absent** ([`stacks/marimo/docker-compose.yml`](../../stacks/marimo/docker-compose.yml)). On an existing workspace where Marimo was already running before a new seed shipped, `gh workflow run spin-up.yml` won't pull the new file in automatically — the repo dir already exists. Either run `git pull` from inside the Marimo notebook UI's terminal, or delete the repo directory under `/mnt/nexus-data/marimo/notebooks/` on the host and let the next launch clone it again (loses any local notebook edits). The new seeds DO appear in fresh stack deployments.
 
 
 - **`Getting_Started_PySpark.py`** — minimal "spin up a SparkSession via Spark Connect, run a job, render results" walkthrough. Start here.
+- **`Getting_Started_SparkSQL.py`** — Spark SQL in marimo's SQL cells, the counterpart of `%sql` in Databricks: from a DataFrame to a SQL cell and back, a query that follows a slider, and statements other than `SELECT`. Requires the Spark stack enabled.
 - **`Getting_Started_DuckDB.py`** — DuckDB walkthrough that doesn't need the Spark stack at all: in-memory queries, `range()` synthetic data, remote parquet over `httpfs`, aggregate + window functions, Polars/Pandas/PyArrow conversion, and Marimo's native `mo.sql()` reactive cell. Useful as a single-node analytics baseline before reaching for Spark.
 - **`Getting_Started_PostgREST.py`** — REST-API walkthrough over the shared `postgres` stack via the PostgREST stack: list / filter / order / paginate / POST / PATCH / DELETE / OpenAPI. Stdlib-only (`urllib.request`), hits the internal `http://postgrest:3000` so no Cloudflare Access detour. Requires the PostgREST stack enabled.
 - **`Getting_Started_Unity_Catalog.py`** — Delta tables on Unity Catalog through Spark: create a schema, create a table, insert, read back, then work with volumes over the REST API. Also documents what the catalogue genuinely cannot do yet, so the empty Functions and Models tabs don't read as a broken deployment. Requires the Unity Catalog and Spark stacks enabled.
@@ -72,20 +73,34 @@ df  # auto-rendered as paginated mo.ui.table.lazy
 
 The `_nexus_spark` helper (also seeded into the workspace, at `nexus_seeds/marimo/_nexus_spark.py`) caches a single SparkSession across cells and notebooks within the same Python process — see its docstring for details.
 
-### Spark SQL via Ibis
+### Spark SQL in SQL cells
 
-Marimo's `mo.sql(...)` cells are DuckDB-first; for Spark SQL you wire them through Ibis:
+Marimo has no `%sql` and `%python` magics. It has SQL cells and Python cells, and every SQL cell has an **engine**. One Python cell adds Spark to the engine menu:
 
 ```python
-import ibis
-con = ibis.pyspark.connect(spark)
-df.createOrReplaceTempView("employees")
+from _nexus_spark_sql import get_spark_sql
+spark_sql = get_spark_sql()
+```
 
-high_earners = mo.sql(
-    "SELECT department, AVG(salary) FROM employees GROUP BY 1",
-    engine=con,
+After that, click **SQL** at the end of the notebook, choose `spark_sql` in the cell's footer and write Spark SQL. The default engine, DuckDB, runs inside the Marimo container and stays available. In the notebook file, such a cell is a call to `mo.sql`:
+
+```python
+by_department = mo.sql(
+    f"""
+    SELECT department, avg(salary) AS average FROM {employees_view} GROUP BY department
+    """,
+    engine=spark_sql,
 )
 ```
+
+- **The result is a Spark DataFrame.** Marimo shows its first rows, and the next cell can go on with `by_department.filter(...)` on the cluster. Only `.toPandas()` and `.collect()` load all rows into the 1 GiB container.
+- **It is a query, not a copy.** Spark runs it again each time the result is used or displayed, so a result fails once a later cell drops its table.
+- **Every statement works**, not only `SELECT`: `SHOW TABLES`, `DESCRIBE`, `EXPLAIN`, `CREATE TABLE`, `INSERT`. One statement per cell.
+- **Keep a view's name in a variable.** With `employees_view = "employees"`, `df.createOrReplaceTempView(employees_view)` in a Python cell and `{employees_view}` in the query, Marimo knows that the query depends on that cell. With the name written directly into the SQL text it does not, and the SQL cell keeps its old result after the data changed.
+
+**Why not `ibis.pyspark.connect(spark)`?** Marimo accepts it as an engine too, and earlier versions of this page recommended it. Measured with marimo 0.23.4 and ibis 10.5.0, it runs `SELECT` only: `SHOW TABLES`, `DESCRIBE` and `CREATE` fail with `object has no attribute 'subquery'`. It also loads every result completely into the container and sets the Spark session's time zone to UTC. The `_nexus_spark_sql` helper is a small Ibis backend of our own that hands the text to Spark unchanged.
+
+The helper is part of the seeds, so an existing workspace needs `git pull` first, as described in the upgrade note above.
 
 ### S3 / Hetzner Object Storage
 
