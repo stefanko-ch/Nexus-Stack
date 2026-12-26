@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.95.1](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.95.0...v0.95.1) (2026-12-26)
+
+
+### 🐛 Bug Fixes
+
+* **deploy:** Recreate a container that still reads an old copy of a mounted file ([#1085](https://github.com/stefanko-ch/Nexus-Stack/issues/1085)) ([f87684d](https://github.com/stefanko-ch/Nexus-Stack/commit/f87684dffe17182aa295a422d5aa50267a205b2c))
+
 ## [0.95.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.94.0...v0.95.0) (2026-12-25)
 
 
