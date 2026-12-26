@@ -161,7 +161,7 @@ jobs:
           echo "::add-mask::${{ inputs.r2_data_bucket }}"
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install jq
         # The job image of a Forgejo runner has no jq (#884); GitHub's has an
@@ -182,7 +182,7 @@ jobs:
         # new one -- so every later run would re-download it, permanently.
         # tests/unit/test_workflow_expressions.py keeps this literal equal
         # to the pinned version.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-wrangler4.129.0-${{ hashFiles('control-plane/package-lock.json') }}
@@ -191,7 +191,7 @@ jobs:
             npm-${{ runner.os }}-
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
@@ -217,7 +217,7 @@ jobs:
         # add up to ~50 MB and only change when providers.tf or the
         # lockfile changes. Key on the file hashes so a provider bump
         # invalidates the cache automatically.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             tofu/stack/.terraform
@@ -233,7 +233,7 @@ jobs:
         # deploy entrypoint (deploy.sh has been deleted). Pinned to
         # the same version the python-tests CI uses so behaviour
         # matches across workflows.
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.7"
           enable-cache: true
