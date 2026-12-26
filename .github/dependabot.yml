@@ -1,0 +1,30 @@
+# =============================================================================
+# Dependabot — newer versions of the pinned GitHub Actions
+# =============================================================================
+# Every action is pinned to a commit SHA (#652), so nothing updates by itself.
+# Once a month this opens ONE pull request with all newer versions, SHA and
+# version comment included.
+#
+# Before merging it: a Forgejo runner fetches the lifecycle workflows' actions
+# from data.forgejo.org, and Dependabot does not check that mirror. See
+# docs/stacks/forgejo-runner.md, "Actions that data.forgejo.org does not mirror".
+#
+# Only version updates for actions are configured here.
+# =============================================================================
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: monthly
+    # A hijacked release is usually noticed within days. Waiting a week keeps
+    # one from being proposed while it is still fresh.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

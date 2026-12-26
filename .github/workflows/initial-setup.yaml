@@ -79,7 +79,7 @@ jobs:
       DOMAIN: ${{ secrets.DOMAIN }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Cache the npm store
         # `npm ci` and every Wrangler invocation download through
@@ -95,7 +95,7 @@ jobs:
         # new one -- so every later run would re-download it, permanently.
         # tests/unit/test_workflow_expressions.py keeps this literal equal
         # to the pinned version.
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.npm
           key: npm-${{ runner.os }}-wrangler4.129.0-${{ hashFiles('control-plane/package-lock.json') }}

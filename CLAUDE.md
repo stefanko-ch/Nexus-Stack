@@ -362,6 +362,16 @@ AWS CLI with `.github/scripts/install-tool.sh <tool>`; uv with
 `tests/unit/test_job_toolchain.py` enforces it, and
 `docs/stacks/forgejo-runner.md` lists what the image contains.
 
+### Actions are pinned to a commit
+
+Every `uses:` of another repository names a full commit SHA with its version
+behind it: `uses: actions/checkout@<40 hex> # v5.1.0`. One version per action
+across the tree. `tests/unit/test_action_pins.py` enforces both, and that the
+server's cloudflared matches the runner's. Dependabot
+(`.github/dependabot.yml`) opens one pull request a month with newer versions;
+before merging one that touches a lifecycle workflow, check that
+data.forgejo.org has the new commits (`docs/stacks/forgejo-runner.md`).
+
 ### Shell that runs on the server: `mkdir`, `tail` and friends are not GNU
 
 Ubuntu 26.04 ships the Rust coreutils (uutils) under the usual names; the

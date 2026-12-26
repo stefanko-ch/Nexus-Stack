@@ -26,7 +26,8 @@
 # AUDIT_REPORT.md that does not exist. An instruction that describes a
 # rule nobody follows is not a strict reviewer, it is a dismissal
 # generator. Each one is now either cited accurately or carries the
-# count that sets its strength.
+# count that sets its strength. (SHA pinning has since become a rule the
+# tree follows, with a test: #652.)
 #
 # The tools block was left alone deliberately: across 2410 lines of
 # CodeRabbit comments on ten PRs, only markdownlint and ast-grep were
@@ -176,11 +177,11 @@ reviews:
         Per CLAUDE.md ("NEVER print secrets to logs"): mask dynamic
         secrets with `::add-mask::` before anything can echo them.
 
-        Pinning third-party actions to commit SHAs is intended but not
-        yet done: 3 of 33 `uses:` lines are pinned, and #652 tracks the
-        migration. Raise it when a third-party `uses:` reference is added
-        or modified — a tag bump is the moment to pin — but not for an
-        untouched `@vN` line that a PR merely happens to sit next to.
+        Every action from another repository is pinned to a full commit
+        SHA with its version in a trailing comment (#652), and
+        tests/unit/test_action_pins.py fails otherwise. When a pin
+        changes, ask whether the new commit is on data.forgejo.org if a
+        lifecycle workflow uses the action.
     - path: "src/nexus_deploy/**/*.py"
       instructions: |
         Per CLAUDE.md ("NEVER print secrets to logs"): never log a secret
@@ -210,8 +211,7 @@ reviews:
 
     # GitHub Actions workflow validation: expression syntax, action
     # inputs, shellcheck over `run:` bodies, deprecated runners. It does
-    # not check SHA pinning — see the workflows path_instruction for
-    # that, and #652 for the migration.
+    # not check SHA pinning — tests/unit/test_action_pins.py does.
     actionlint:
       enabled: true
 

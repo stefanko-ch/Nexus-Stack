@@ -286,16 +286,16 @@ OpenTofu with `.github/scripts/install-opentofu.sh` instead, which needs no
 action at all.
 
 Every `uses:` in this repository, checked against data.forgejo.org on
-2026-09-16. A tag was checked with `git ls-remote`; a commit SHA by fetching
-that commit, since `ls-remote` cannot see it:
+2026-12-26. All of them are pinned to a commit SHA; each was compared with the
+commit its version tag points to there:
 
 | Action | On data.forgejo.org | Used by |
 |---|---|---|
-| `actions/checkout` (`@v5` and a pinned SHA) | yes | most workflows |
-| `actions/cache` (pinned SHA) | yes | the lifecycle workflows, `initial-setup`, `changelog-parse`, `toggle-silent-mode` |
-| `actions/setup-node` (`@v5` and a pinned SHA) | yes | `setup-control-plane`, `spin-up`, `changelog-parse` |
-| `actions/upload-artifact@v4` | yes | `python-tests` |
-| `astral-sh/setup-uv@v3` | yes | the lifecycle workflows, `python-tests` |
+| `actions/checkout` | yes | most workflows |
+| `actions/cache` | yes | the lifecycle workflows, `initial-setup`, `changelog-parse`, `toggle-silent-mode` |
+| `actions/setup-node` | yes | `setup-control-plane`, `spin-up`, `changelog-parse` |
+| `actions/upload-artifact` | yes | `python-tests` |
+| `astral-sh/setup-uv` | yes | the lifecycle workflows, `python-tests`, `release-gate` |
 | `opentofu/setup-opentofu` | **no** — no longer used | — |
 | `raven-actions/actionlint` | **no** | `validate-workflows` |
 | `googleapis/release-please-action` | **no** | `release-please` |
@@ -307,6 +307,17 @@ destroy) resolves on a Forgejo runner. That is a statement about action
 resolution only — a full lifecycle run on Forgejo is verified by running one.
 The four missing actions are used only by CI workflows, which matter only if
 a fork runs its CI on Forgejo too.
+
+Dependabot proposes newer versions once a month and does not look at
+data.forgejo.org. Before merging such a pull request, check that the mirror has
+the new commit for every action marked "yes" above:
+
+```bash
+git ls-remote https://data.forgejo.org/actions/checkout refs/tags/v5.1.0
+```
+
+It has to print the SHA from the pull request. An annotated tag prints the
+tag's own SHA instead; ask for `refs/tags/v5.1.0^{}` then.
 
 For a workflow of your own, either pick an action from the list above, write
 it as a plain `run:` step, or give the full URL
