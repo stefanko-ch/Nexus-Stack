@@ -8,7 +8,7 @@ order: 7
 
 ![Top of the Settings page, showing the start of the Infrastructure Information block](./assets/settings-header.png)
 
-The Settings page is split into these blocks: **Infrastructure Information** (read-only), **Scheduled Teardown**, **Email Notifications**, **Message on Every Page** (administrator only), and a list of **Recent Workflows**.
+The Settings page is split into these blocks: **Infrastructure Information** (read-only), **Scheduled Teardown**, **Email Notifications**, **Workspace Examples**, **Message on Every Page** (administrator only), and a list of **Recent Workflows**.
 
 ## Infrastructure Information
 
@@ -82,6 +82,26 @@ Switching either toggle on also clears **silent mode**, a stack-wide setting tha
 A single spin-up can also be started silently, so that it sends no stack-online mail. That choice exists only where the spin-up workflow is dispatched directly, such as in Nexus-Conductor or the repository's Actions page, not on the Control Plane's Spin Up button. It applies to that run only and does not change these toggles.
 
 Both are sent via Resend using the API key configured during setup. If emails aren't arriving, check the Secrets page — `RESEND_API_KEY` should be under the global folder.
+
+## Workspace Examples
+
+Each spin-up can add example files to the workspace repository in Forgejo, under `nexus_seeds/`: flows for Kestra, notebooks for Marimo, a pipeline for Prefect. Here you choose which:
+
+- **All examples** — the default.
+- **No examples** — nothing is added.
+- **Only these folders** — the folders you tick. *stack not enabled* next to a folder means the stack it is written for is switched off, so nothing on this stack would use it.
+
+The choice takes effect at the next spin-up and stays through teardowns.
+
+**It decides what is added, not what is removed.** Files that are already in the workspace stay there, because you may have edited them. To get rid of them, choose **No examples** (or untick the folder) and then delete the folder under `nexus_seeds/` in Forgejo. If you only delete it, the next spin-up puts it back.
+
+For Kestra, the workspace decides what is in the `nexus-tutorials` namespace. Once `nexus_seeds/kestra/flows/` is gone and the Kestra examples are switched off, the next spin-up removes every flow in that namespace, including any you created there yourself. Your own flows belong in [`my-flows`](./kestra-flow-editing.md).
+
+The Marimo notebooks for Spark, Iceberg and MLflow import small helper files from the same folder (`_nexus_spark.py` and others). Without the Marimo examples, those helpers are missing too.
+
+If a spin-up cannot read this setting, it adds no examples and says so in its log. The next one makes up for it.
+
+Both the administrator and the stack's user can change this. Guests cannot.
 
 ## Message on Every Page
 

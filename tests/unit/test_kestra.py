@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import requests
 import responses
+import yaml
 
 from nexus_deploy.config import NexusConfig
 from nexus_deploy.kestra import (
@@ -1785,3 +1786,62 @@ def test_cli_kestra_uses_dynamically_allocated_local_port(monkeypatch: pytest.Mo
     p = _allocate_free_port()
     assert isinstance(p, int)
     assert 0 < p < 65536
+
+
+def test_without_seeds_both_pulls_tolerate_the_missing_folders() -> None:
+    """Kestra 2.0.8 fails both tasks when their gitDirectory is absent."""
+
+    def render(expect_seeds: bool) -> dict[str, str]:
+        return render_system_flows(
+            repo_owner="o",
+            repo_name="r",
+            branch="main",
+            admin_username="a",
+            expect_seeds=expect_seeds,
+        )
+
+    def tolerant(flows: dict[str, str]) -> dict[str, bool]:
+        return {
+            task["gitDirectory"]: task.get("failOnMissingDirectory") is False
+            for body in flows.values()
+            for task in yaml.safe_load(body)["tasks"]
+            if "SyncFlows" in task["type"] or "SyncNamespaceFiles" in task["type"]
+        }
+
+    assert tolerant(render(True)) == {
+        "nexus_seeds/kestra/workflows": False,
+        "nexus_seeds/kestra/flows": False,
+        "kestra/flows": True,
+    }
+    assert all(tolerant(render(False)).values())
+
+
+@responses.activate
+def test_without_seeds_the_seeded_flow_is_not_looked_for() -> None:
+    responses.add(responses.GET, f"{BASE_URL}/api/v1/flows", status=200)
+    responses.add(responses.POST, f"{BASE_URL}/api/v1/flows", status=201)
+    responses.add(
+        responses.POST,
+        f"{BASE_URL}/api/v1/executions/system/flow-sync",
+        status=201,
+        json={"id": "exec-1"},
+    )
+    responses.add(
+        responses.GET,
+        f"{BASE_URL}/api/v1/executions/exec-1",
+        status=200,
+        json={"state": {"current": "SUCCESS"}},
+    )
+    result = run_register_system_flows(
+        _make_config(),
+        base_url=BASE_URL,
+        repo_owner="o",
+        repo_name="r",
+        branch="main",
+        admin_email="admin@example.com",
+        expect_seeds=False,
+        ready_timeout_s=0.05,
+        onboarding_timeout_s=2.0,
+    )
+    assert result.execution_state == "SUCCESS"
+    assert not any("nexus-tutorials" in (c.request.url or "") for c in responses.calls)

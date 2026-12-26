@@ -320,6 +320,8 @@ class Orchestrator:
     forgejo_admin_pass: str | None = None  # for workspace-coords git_pass fallback
     image_versions_json: str = "{}"  # raw `tofu output -json image_versions` body
     woodpecker_agent_secret: str | None = None  # for woodpecker_apply .env write
+    # Which example groups the workspace gets; the default is all of them.
+    seed_choice: _seeder.SeedChoice = field(default_factory=_seeder.SeedChoice)
 
     state: OrchestratorState = field(default_factory=OrchestratorState)
     results: list[PhaseResult] = field(default_factory=list)
@@ -343,6 +345,8 @@ class Orchestrator:
             # Phases interleave to honor state-handoff dependencies:
             #   - compose-restart consumes state.restart_services from forgejo
             #   - kestra-secret-sync runs BEFORE kestra-register
+            #   - seed runs BEFORE kestra-register, whose one flow-sync
+            #     reads nexus_seeds/kestra/flows from the workspace
             #   - woodpecker-apply consumes state.woodpecker_* from oauth
             #   - mirror-seed-rerun consumes state.workspace_* from mirror-setup
             #   - mirror-finalize is best-effort wakeup after mirror-seed
@@ -353,8 +357,8 @@ class Orchestrator:
                 self._phase_forgejo_runner_register,
                 self._phase_compose_restart,
                 self._phase_kestra_secret_sync,
-                self._phase_kestra_register,
                 self._phase_seed,  # skipped in mirror mode
+                self._phase_kestra_register,
                 self._phase_woodpecker_oauth,
                 self._phase_woodpecker_apply,
                 self._phase_mirror_setup,
@@ -599,6 +603,8 @@ class Orchestrator:
                 status="skipped",
                 detail="no forgejo_token (forgejo phase did not produce one)",
             )
+        if self.seed_choice.is_none:
+            return PhaseResult(name="seed", status="skipped", detail=self.seed_choice.skip_detail)
         seeds_root = Path("examples/workspace-seeds")
         if not seeds_root.is_dir():
             return PhaseResult(
@@ -612,6 +618,7 @@ class Orchestrator:
                 repo_name=self.repo_name,
                 root=seeds_root,
                 token=self.state.forgejo_token,
+                choice=self.seed_choice,
             )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             return PhaseResult(
@@ -689,6 +696,7 @@ class Orchestrator:
                     branch=self.workspace_branch,
                     admin_email=kestra_username,
                     trigger_onboarding=trigger_onboarding,
+                    expect_seeds=self.seed_choice.includes("kestra"),
                 )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             return PhaseResult(
@@ -2242,6 +2250,16 @@ class Orchestrator:
                 status="skipped",
                 detail="no forgejo_token",
             )
+        if self.seed_choice.is_none:
+            # The hand-off below still has to happen: mirror-finalize and
+            # later phases read the workspace from the state.
+            self.state.repo_name = workspace_name
+            self.state.forgejo_repo_owner = workspace_owner
+            return PhaseResult(
+                name="mirror-seed-rerun",
+                status="skipped",
+                detail=self.seed_choice.skip_detail,
+            )
         seeds_root = Path("examples/workspace-seeds")
         if not seeds_root.is_dir():
             return PhaseResult(
@@ -2255,6 +2273,7 @@ class Orchestrator:
                 repo_name=workspace_name,
                 root=seeds_root,
                 token=self.state.forgejo_token,
+                choice=self.seed_choice,
             )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             return PhaseResult(
