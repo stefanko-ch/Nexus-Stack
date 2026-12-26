@@ -128,6 +128,7 @@ services:
   openmetadata-migrate:
     image: ${IMAGE_OPENMETADATA:-docker.getcollate.io/openmetadata/server:1.6.6}
     container_name: openmetadata-migrate
+    restart: "no"
     command: "./bootstrap/openmetadata-ops.sh migrate"
     env_file:
       - .env
