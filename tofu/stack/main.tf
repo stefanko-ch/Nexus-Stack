@@ -1713,14 +1713,20 @@ resource "hcloud_server" "main" {
       systemctl enable fail2ban unattended-upgrades
       systemctl start fail2ban unattended-upgrades
 
-      # Detect architecture and install cloudflared
-      ARCH=$(dpkg --print-architecture)
-      if [ "$ARCH" = "arm64" ]; then
+      # Install cloudflared: one fixed release, checked before it runs as
+      # root (#652). The version is the one .github/scripts/install-tool.sh
+      # puts on the runner; tests/unit/test_action_pins.py keeps them equal.
+      # Checksums: the release notes, equal to GitHub's asset digests.
+      CLOUDFLARED_VERSION="2026.9.1"
+      if [ "$(dpkg --print-architecture)" = "arm64" ]; then
         CLOUDFLARED_ARCH="arm64"
+        CLOUDFLARED_SHA256="2a870d5bf6ea74d16c0923b804eabbf4943f1fd7c63a5c20fd41cc66b629c725"
       else
         CLOUDFLARED_ARCH="amd64"
+        CLOUDFLARED_SHA256="3be76adc4185d36a0bfb4c2dd8663292f0ed363797f2180333b513b43c81d419"
       fi
-      curl -L --output cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$${CLOUDFLARED_ARCH}.deb"
+      curl -fsSL --retry 3 --output cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION/cloudflared-linux-$CLOUDFLARED_ARCH.deb"
+      echo "$CLOUDFLARED_SHA256  cloudflared.deb" | sha256sum -c - || { echo "FATAL: cloudflared.deb does not match its pinned checksum" >&2; exit 1; }
       dpkg -i cloudflared.deb
       rm cloudflared.deb
       command -v cloudflared >/dev/null 2>&1 || { echo "FATAL: cloudflared installation failed" >&2; exit 1; }

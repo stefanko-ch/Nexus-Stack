@@ -28,7 +28,8 @@
 #                      architecture's zip -> "BAD signature"
 #
 # To move a tool to another version: repeat that check, then replace its
-# version and both checksums below. Replace, do not add.
+# version and both checksums below. Replace, do not add. For cloudflared,
+# also move the .deb the server installs, in tofu/stack/main.tf.
 # =============================================================================
 set -euo pipefail
 

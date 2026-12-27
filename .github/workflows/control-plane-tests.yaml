@@ -41,11 +41,6 @@ jobs:
       run:
         working-directory: control-plane
     steps:
-      # SHA-pinned because these are new `uses:` lines, which is the
-      # moment to pin (#652 tracks the rest of the migration). The SHAs
-      # are the ones job-image-toolchain.yaml and changelog-parse.yaml
-      # already use, so there is one version of each in the tree.
-      #
       # `persist-credentials: false` because this job runs test files
       # from the pull request's own tree and performs no later Git
       # operation, so the token has nothing to do here.

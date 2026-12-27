@@ -137,8 +137,7 @@ jobs:
           echo "   Release notes: https://github.com/$UPSTREAM_REPOSITORY/releases/tag/$TAG"
 
       - name: Checkout main
-        # Pinned: this checkout receives a token that can rewrite workflows.
-        # Repository-wide pinning is #652.
+        # This checkout receives a token that can rewrite workflows.
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: main

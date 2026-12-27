@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       # No -ignore flags. SC2086 and SC2129 were suppressed here until every
       # occurrence was fixed; the justifications ("noisy", "safe in workflow
@@ -30,6 +30,6 @@ jobs:
       # lacks it gets a green hook and no findings. The runner has shellcheck
       # preinstalled, so this is where the guarantee lives.
       - name: Validate workflow files
-        uses: raven-actions/actionlint@v2
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:
           matcher: true
