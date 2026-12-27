@@ -49,7 +49,7 @@ One optional repository **variable** (not a secret):
 
 | Variable | Value |
 |---|---|
-| `MONITORING_MODE` | `full` (default) pushes almost every series, `summary` only [five-minute aggregates](#summary-mode). Any other value stops the spin-up |
+| `MONITORING_MODE` | `full` (default) pushes almost every series, `summary` only [five-minute aggregates](#summary-mode). With the two secrets set, any other value stops the spin-up |
 
 Set them under **Settings → Secrets and variables → Actions → New
 repository secret**, then run **Spin Up** — the next render of
@@ -105,7 +105,8 @@ rather than a metrics database.
 | `container_restarts:5m` | restarts seen in the last five minutes |
 | `container_healthy` | 0 when the health check never passed in five minutes, which includes a container that is still starting. No value without a health check |
 
-A container that is not running has no values. `container_restarts:5m` is a
+A container that stopped keeps its values for up to five minutes, because the
+window still holds earlier samples, and has none after that. `container_restarts:5m` is a
 lower bound: a container that restarts faster than the 15-second scrapes can
 be counted too rarely.
 

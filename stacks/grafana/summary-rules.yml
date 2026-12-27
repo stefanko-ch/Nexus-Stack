@@ -55,7 +55,10 @@ groups:
       - record: nexus:container_cpu_cores:max5m
         expr: max_over_time((sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[2m])))[5m:30s])
       - record: nexus:container_memory_bytes:avg5m
-        expr: max by (name) (avg_over_time(container_memory_working_set_bytes{name!=""}[5m]))
+        expr: >-
+          sum by (name) (sum_over_time(container_memory_working_set_bytes{name!=""}[5m]))
+          /
+          sum by (name) (count_over_time(container_memory_working_set_bytes{name!=""}[5m]))
       - record: nexus:container_memory_bytes:max5m
         expr: max by (name) (max_over_time(container_memory_working_set_bytes{name!=""}[5m]))
       # cAdvisor reports 0 for "no limit"; those containers get no sample.
