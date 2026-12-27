@@ -57,3 +57,32 @@ jobs:
             echo "❌ Failed to trigger website update (HTTP error)"
             exit 1
           fi
+
+  # Release Please drops a commit it cannot parse and stays green (#736). This
+  # job compares what it wrote with what was merged, and fails when they differ.
+  # Skipped when a release was just created: there is nothing left to compare.
+  check-release-notes:
+    name: Every merged commit is in the release notes
+    needs: release-please
+    if: ${{ github.repository == 'stefanko-ch/Nexus-Stack' && needs.release-please.outputs.release_created != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      # Everything: the tags name the last release, and the release branch
+      # holds the changelog Release Please has just written.
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare the release notes with the merged commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --head release-please--branches--main --state open \
+            --json number,body > "$RUNNER_TEMP/release-pr.json"
+          python3 .github/scripts/check-release-notes.py "$GITHUB_SHA" "$RUNNER_TEMP/release-pr.json"
