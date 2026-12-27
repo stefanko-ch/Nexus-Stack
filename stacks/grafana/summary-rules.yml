@@ -4,7 +4,7 @@
 # Loaded only with MONITORING_MODE=summary (service_env.py). Prometheus then
 # computes these series every five minutes and pushes nothing else.
 #
-# Three choices that look odd, each measured against the pinned images:
+# Four choices that look odd, each measured against the pinned images:
 #   - The server's network comes from cAdvisor's root cgroup. node-exporter
 #     runs in its own network namespace and only sees its own eth0.
 #   - Restarts are counted from counters that fall back to zero.
@@ -14,6 +14,11 @@
 #   - Memory kills are counted for the whole server.
 #     container_oom_events_total stays 0 when cAdvisor may not read
 #     /dev/kmsg, which looks the same as "no kills".
+#   - The windows that count events are [5m15s:15s]: the five minutes between
+#     two evaluations plus one scrape. With [5m] the first value of a window is
+#     never compared with the last one before it, and an event in between is
+#     lost. The :15s step makes neighbouring windows share exactly one point,
+#     so nothing is counted twice either.
 # =============================================================================
 
 groups:
@@ -46,7 +51,7 @@ groups:
       - record: nexus:host_boot_time_seconds
         expr: max(node_boot_time_seconds)
       - record: nexus:host_oom_kills:increase5m
-        expr: round(sum(increase(node_vmstat_oom_kill[5m])))
+        expr: round(sum(increase(node_vmstat_oom_kill[5m15s:15s])))
 
       # --- Containers --------------------------------------------------------
       # Every aggregation keeps `name` only: the id changes with each deploy.
@@ -67,9 +72,9 @@ groups:
       - record: nexus:container_restarts:5m
         expr: >-
           max by (name) (
-            resets(container_cpu_usage_seconds_total{name!=""}[5m])
+            resets(container_cpu_usage_seconds_total{name!=""}[5m15s:15s])
             or
-            resets(container_network_receive_bytes_total{name!=""}[5m])
+            resets(container_network_receive_bytes_total{name!=""}[5m15s:15s])
           )
       # 1 healthy, 0 not healthy at any point in five minutes. A container
       # that is still starting also reads 0; one without a health check

@@ -51,9 +51,13 @@ One optional repository **variable** (not a secret):
 |---|---|
 | `MONITORING_MODE` | `full` (default) pushes almost every series, `summary` only [five-minute aggregates](#summary-mode). With the two secrets set, any other value stops the spin-up |
 
-Set them under **Settings → Secrets and variables → Actions → New
-repository secret**, then run **Spin Up** — the next render of
-`stacks/grafana/prometheus.yml` will include the `remote_write` block.
+1. Set the secrets under **Settings → Secrets and variables → Actions →
+   Secrets → New repository secret**.
+2. For the summary, set `MONITORING_MODE` on the **Variables** tab next to it,
+   with **New repository variable**. Created as a secret it is not read, and
+   the stack pushes in `full` mode.
+3. Run **Spin Up** — the next render of `stacks/grafana/prometheus.yml` will
+   include the `remote_write` block.
 
 ## Disabling
 
@@ -98,17 +102,24 @@ rather than a metrics database.
 | `host_cpu_ratio`, `host_memory_used_bytes` | average and peak of the server, as `:avg5m` and `:max5m` |
 | `host_cpu_count`, `host_memory_total_bytes`, `host_load5`, `host_boot_time_seconds` | size, load and start of the server |
 | `host_disk_used_bytes`, `host_disk_total_bytes` | the root file system |
-| `host_network_receive_bytes_per_second`, `host_network_transmit_bytes_per_second` | average traffic of the server |
+| `host_network_receive_bytes_per_second:avg5m`, `host_network_transmit_bytes_per_second:avg5m` | average traffic of the server |
 | `host_oom_kills:increase5m` | processes killed for lack of memory, on the whole server |
-| `container_cpu_cores`, `container_memory_bytes` | average and peak per container |
+| `container_cpu_cores`, `container_memory_bytes` | average and peak per container, as `:avg5m` and `:max5m` |
 | `container_memory_limit_bytes` | only for a container that has a limit |
 | `container_restarts:5m` | restarts seen in the last five minutes |
-| `container_healthy` | 0 when the health check never passed in five minutes, which includes a container that is still starting. No value without a health check |
+| `container_healthy` | 1 when the health check passed at any point in five minutes, 0 when it never did, which includes a container that is still starting. No value without a health check |
 
-A container that stopped keeps its values for up to five minutes, because the
-window still holds earlier samples, and has none after that. `container_restarts:5m` is a
-lower bound: a container that restarts faster than the 15-second scrapes can
-be counted too rarely.
+A container that stopped keeps its values for a while, because the windows
+still hold earlier samples: most for up to five minutes, the CPU peak for up to
+seven. It has none after that.
+
+The container series are per name, not per container. When a container is
+replaced under the same name, `container_healthy` can still read 1 from the old
+one for up to five minutes.
+
+`container_restarts:5m` is a lower bound. A container that restarts faster than
+the 15-second scrapes can be counted too rarely, and a restart is missed when
+the CPU and network counters both pass their old values before the next scrape.
 
 The summary leaves out container logs, as `full` does.
 
@@ -214,7 +225,16 @@ ssh nexus "docker logs grafana-prometheus 2>&1 | grep -i remote"
 ```
 
 You should see `remote_write` POSTs with the correct Bearer header
-within ~15s of Prometheus starting.
+within ~15s of Prometheus starting. With `MONITORING_MODE=summary` the first
+one takes up to about five minutes, until the rules have run once.
+
+The mock receiver shows that pushes arrive, not which series they carry. To
+check the mode, look at what the stack was rendered with; this prints
+`rule_files:` in `summary` mode and nothing in `full` mode:
+
+```bash
+ssh nexus "docker exec grafana-prometheus grep rule_files: /etc/prometheus/prometheus.yml"
+```
 
 ## Related
 

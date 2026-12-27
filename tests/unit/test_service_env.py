@@ -399,6 +399,30 @@ def test_grafana_summary_mode_pushes_only_the_summary(
         assert not re.fullmatch(keep["regex"], raw)
 
 
+def test_grafana_summary_counts_across_the_edge_of_a_window() -> None:
+    """A window that counts events reaches one scrape further back than the
+    previous evaluation, or an event between the two windows is lost."""
+
+    def seconds(duration: str) -> int:
+        minutes, secs = re.fullmatch(r"(?:(\d+)m)?(?:(\d+)s)?", duration).groups()  # type: ignore[union-attr]
+        return int(minutes or 0) * 60 + int(secs or 0)
+
+    grafana = REPO_ROOT / "stacks" / "grafana"
+    template = yaml.safe_load((grafana / "prometheus.yml.template").read_text())
+    scrape = seconds(template["global"]["scrape_interval"])
+    [group] = yaml.safe_load((grafana / "summary-rules.yml").read_text())["groups"]
+    windows = [
+        window
+        for rule in group["rules"]
+        for window in re.findall(r"(?:increase|resets)\([^\[]*\[([^\]]+)\]", rule["expr"])
+    ]
+    assert len(windows) == 3
+    for window in windows:
+        length, step = window.split(":")
+        assert seconds(step) == scrape
+        assert seconds(length) == seconds(group["interval"]) + scrape
+
+
 def test_grafana_full_mode_is_the_default(full_config: NexusConfig, full_env: BootstrapEnv) -> None:
     unset = _prometheus_yml(full_config, full_env)
     assert unset == _prometheus_yml(full_config, full_env, monitoring_mode="full")
