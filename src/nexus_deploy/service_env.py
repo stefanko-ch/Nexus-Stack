@@ -264,11 +264,20 @@ def _render_prometheus_remote_write_block(e: BootstrapEnv) -> str:
     relabel is the highest-priority cardinality defuse from
     Nexus-Conductor #23 — those series are useless for cross-stack
     monitoring and inflate the central VM's series count per stack.
+
+    MODE: ``monitoring_mode`` ``summary`` loads the recording rules and
+    pushes only their five-minute series; unset or ``full`` pushes every
+    series that passes the drop rule. Any other value aborts, because
+    falling back to ``full`` would send a receiver sized for the summary
+    many times what it expects.
     """
     endpoint = (e.monitoring_endpoint or "").strip()
     token = (e.monitoring_token or "").strip()
     if not endpoint or not token:
         return "# remote_write disabled — set MONITORING_ENDPOINT and MONITORING_TOKEN to enable"
+    mode = (e.monitoring_mode or "full").strip()
+    if mode not in ("full", "summary"):
+        raise ServiceEnvError(f"MONITORING_MODE must be 'full' or 'summary', not {mode!r}")
     # Tenant defaults to the stack's domain when TENANT_ID is unset —
     # matches Conductor's expectation that each stack maps 1:1 to a
     # distinct token + tenant pair (its token IS what authorizes the
@@ -291,18 +300,39 @@ def _render_prometheus_remote_write_block(e: BootstrapEnv) -> str:
     url_yaml = json.dumps(f"{endpoint}/api/v1/write")
     token_yaml = json.dumps(token)
     tenant_yaml = json.dumps(tenant)
+    if mode == "summary":
+        rules = "rule_files:\n  - /etc/prometheus/summary-rules.yml\n\n"
+        # Metadata would go out every minute, for series that are not sent.
+        # One shard keeps the series of an evaluation together.
+        options = (
+            "    metadata_config:\n      send: false\n    queue_config:\n      max_shards: 1\n"
+        )
+        selection = (
+            "      # Only the series of summary-rules.yml.\n"
+            "      - source_labels: [__name__]\n"
+            "        regex: 'nexus:.*'\n"
+            "        action: keep\n"
+        )
+    else:
+        rules = ""
+        options = ""
+        selection = (
+            "      # Cardinality defuse (Conductor #23): drop Prometheus-runtime\n"
+            "      # series that have no value for cross-stack monitoring.\n"
+            "      - source_labels: [__name__]\n"
+            "        regex: '(go_|process_|promhttp_).*'\n"
+            "        action: drop\n"
+        )
     return (
+        f"{rules}"
         "remote_write:\n"
         f"  - url: {url_yaml}\n"
         "    authorization:\n"
         "      type: Bearer\n"
         f"      credentials: {token_yaml}\n"
+        f"{options}"
         "    write_relabel_configs:\n"
-        "      # Cardinality defuse (Conductor #23): drop Prometheus-runtime\n"
-        "      # series that have no value for cross-stack monitoring.\n"
-        "      - source_labels: [__name__]\n"
-        "        regex: '(go_|process_|promhttp_).*'\n"
-        "        action: drop\n"
+        f"{selection}"
         "      # Informational tenant label — vmauth enforces the real one\n"
         "      # server-side from the token mapping; this is defense-in-depth.\n"
         "      - target_label: tenant\n"

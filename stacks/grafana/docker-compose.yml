@@ -69,6 +69,7 @@ services:
       - '--web.enable-lifecycle'
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./summary-rules.yml:/etc/prometheus/summary-rules.yml:ro
       - prometheus-data:/prometheus
     networks:
       - app-network

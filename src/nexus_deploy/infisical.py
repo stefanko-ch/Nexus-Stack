@@ -103,6 +103,9 @@ class BootstrapEnv:
     # so the relabel rule we inject is informational defense-in-depth.
     monitoring_endpoint: str | None = None
     monitoring_token: str | None = None
+    # ``full`` (default) pushes nearly every series, ``summary`` only the
+    # five-minute aggregates of stacks/grafana/summary-rules.yml.
+    monitoring_mode: str | None = None
     tenant_id: str | None = None
 
     @property

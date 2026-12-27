@@ -734,6 +734,9 @@ jobs:
           MONITORING_ENDPOINT: ${{ secrets.MONITORING_ENDPOINT }}
           MONITORING_TOKEN: ${{ secrets.MONITORING_TOKEN }}
           TENANT_ID: ${{ secrets.TENANT_ID }}
+          # `summary` pushes only the five-minute aggregates. A variable, not a
+          # secret: a secret's value is masked wherever it appears in the log.
+          MONITORING_MODE: ${{ vars.MONITORING_MODE }}
         run: |
           # Say which data this run starts from, before anything else.
           #

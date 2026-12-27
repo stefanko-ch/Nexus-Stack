@@ -195,6 +195,7 @@ def _infisical_bootstrap(args: list[str]) -> int:
         ssh_private_key_base64=os.environ.get("SSH_KEY_BASE64") or None,
         monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
         monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+        monitoring_mode=os.environ.get("MONITORING_MODE") or None,
         tenant_id=os.environ.get("TENANT_ID") or None,
     )
     push_dir = Path(os.environ.get("PUSH_DIR") or "/tmp/infisical-push")  # noqa: S108
@@ -763,6 +764,7 @@ def _services_configure(args: list[str]) -> int:
         ssh_private_key_base64=os.environ.get("SSH_KEY_BASE64") or None,
         monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
         monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+        monitoring_mode=os.environ.get("MONITORING_MODE") or None,
         tenant_id=os.environ.get("TENANT_ID") or None,
     )
 
@@ -1952,6 +1954,7 @@ def _service_env(args: list[str]) -> int:
         ssh_private_key_base64=os.environ.get("SSH_KEY_BASE64") or None,
         monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
         monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+        monitoring_mode=os.environ.get("MONITORING_MODE") or None,
         tenant_id=os.environ.get("TENANT_ID") or None,
     )
 
@@ -2424,6 +2427,7 @@ def _run_all(args: list[str]) -> int:
         ssh_private_key_base64=os.environ.get("SSH_KEY_BASE64") or None,
         monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
         monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+        monitoring_mode=os.environ.get("MONITORING_MODE") or None,
         tenant_id=os.environ.get("TENANT_ID") or None,
     )
 
@@ -3434,6 +3438,7 @@ def _run_pre_bootstrap(args: list[str]) -> int:
         om_principal_domain=os.environ.get("OM_PRINCIPAL_DOMAIN") or None,
         monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
         monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+        monitoring_mode=os.environ.get("MONITORING_MODE") or None,
         tenant_id=os.environ.get("TENANT_ID") or None,
     )
 

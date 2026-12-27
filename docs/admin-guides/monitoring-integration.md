@@ -45,9 +45,19 @@ two together to enable; leaving either empty keeps remote_write off.
 | `MONITORING_TOKEN` | Yes (with ENDPOINT) | Bearer token issued by your central monitoring tier (per-stack / per-tenant) |
 | `TENANT_ID` | Optional | Tenant label injected into every series. Defaults to your `DOMAIN` secret when unset |
 
-Set them under **Settings → Secrets and variables → Actions → New
-repository secret**, then run **Spin Up** — the next render of
-`stacks/grafana/prometheus.yml` will include the `remote_write` block.
+One optional repository **variable** (not a secret):
+
+| Variable | Value |
+|---|---|
+| `MONITORING_MODE` | `full` (default) pushes almost every series, `summary` only [five-minute aggregates](#summary-mode). With the two secrets set, any other value stops the spin-up |
+
+1. Set the secrets under **Settings → Secrets and variables → Actions →
+   Secrets → New repository secret**.
+2. For the summary, set `MONITORING_MODE` on the **Variables** tab next to it,
+   with **New repository variable**. Created as a secret it is not read, and
+   the stack pushes in `full` mode.
+3. Run **Spin Up** — the next render of `stacks/grafana/prometheus.yml` will
+   include the `remote_write` block.
 
 ## Disabling
 
@@ -59,7 +69,7 @@ with no `remote_write` at all.
 
 ## What gets sent
 
-Every Prometheus scrape target you already run locally:
+In the default `full` mode, every Prometheus scrape target you already run locally:
 
 - `prometheus` (Prometheus self-monitoring)
 - `node-exporter` (host CPU/RAM/Disk/Network)
@@ -80,7 +90,44 @@ Two relabel rules filter the stream:
    the token → tenant_id mapping, so a malicious stack can't spoof
    another tenant's bucket by editing this label.
 
+### Summary mode
+
+With `MONITORING_MODE=summary`, Prometheus computes a summary every five
+minutes ([`summary-rules.yml`](../../stacks/grafana/summary-rules.yml)) and
+pushes nothing else. That suits a receiver that stores values for months
+rather than a metrics database.
+
+| Series (prefix `nexus:`) | Meaning |
+|---|---|
+| `host_cpu_ratio`, `host_memory_used_bytes` | average and peak of the server, as `:avg5m` and `:max5m` |
+| `host_cpu_count`, `host_memory_total_bytes`, `host_load5`, `host_boot_time_seconds` | size, load and start of the server |
+| `host_disk_used_bytes`, `host_disk_total_bytes` | the root file system |
+| `host_network_receive_bytes_per_second:avg5m`, `host_network_transmit_bytes_per_second:avg5m` | average traffic of the server |
+| `host_oom_kills:increase5m` | processes killed for lack of memory, on the whole server |
+| `container_cpu_cores`, `container_memory_bytes` | average and peak per container, as `:avg5m` and `:max5m` |
+| `container_memory_limit_bytes` | only for a container that has a limit |
+| `container_restarts:5m` | restarts seen in the last five minutes |
+| `container_healthy` | 1 when the health check passed at any point in five minutes, 0 when it never did, which includes a container that is still starting. No value without a health check |
+
+A container that stopped still gets values for a while, because the windows
+hold earlier samples: most are last recorded up to five minutes after the stop,
+the CPU peak up to seven. A query in the stack's own Prometheus shows the last
+one until the rules run again, up to five minutes longer.
+
+The container series are per name, not per container. When a container is
+replaced under the same name, `container_healthy` can still read 1 from the old
+one for up to five minutes.
+
+`container_restarts:5m` is a lower bound. A container that restarts faster than
+the 15-second scrapes can be counted too rarely, and a restart is missed when
+the CPU and network counters both pass their old values before the next scrape.
+
+The summary leaves out container logs, as `full` does.
+
 ## Resource impact
+
+These figures are for `full` mode.
+
 
 - **RAM**: ~1-2 MB extra for the `remote_write` WAL buffer
 - **CPU**: negligible (~1-2% of one core during normal scraping)
@@ -179,7 +226,16 @@ ssh nexus "docker logs grafana-prometheus 2>&1 | grep -i remote"
 ```
 
 You should see `remote_write` POSTs with the correct Bearer header
-within ~15s of Prometheus starting.
+within ~15s of Prometheus starting. With `MONITORING_MODE=summary` the first
+one takes up to about five minutes, until the rules have run once.
+
+The mock receiver shows that pushes arrive, not which series they carry. To
+check the mode, look at what the stack was rendered with; this prints
+`rule_files:` in `summary` mode and nothing in `full` mode:
+
+```bash
+ssh nexus "docker exec grafana-prometheus grep rule_files: /etc/prometheus/prometheus.yml"
+```
 
 ## Related
 
