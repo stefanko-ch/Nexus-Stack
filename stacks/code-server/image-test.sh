@@ -67,7 +67,9 @@ done
 echo "all six adapters listed"
 
 echo "== notebook and database libraries import"
-"$PY" -c "import jupyterlab, sql, polars, plotly, duckdb, psycopg, databricks.sql"
+# trino is in the list because overrides.txt keeps orjson, which it asks for,
+# out of the image; its client then has to fall back to Python's json.
+"$PY" -c "import jupyterlab, sql, polars, plotly, duckdb, psycopg, databricks.sql, trino.dbapi"
 
 echo "== command-line tools"
 duckdb --version
