@@ -9,11 +9,14 @@ pg-ducklake SQL escape, SeaweedFS/Garage sidecar files, LakeFS
 from __future__ import annotations
 
 import dataclasses
+import re
 import stat
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import yaml
 from syrupy.assertion import SnapshotAssertion
 
 from nexus_deploy.config import NexusConfig, service_host
@@ -218,6 +221,9 @@ def full_env() -> BootstrapEnv:
 # ---------------------------------------------------------------------------
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def test_empty_treats_none_and_empty_string_alike() -> None:
     assert _empty(None) is True
     assert _empty("") is True
@@ -351,6 +357,60 @@ def test_grafana_remote_write_block_when_both_set(
     # Tenant label defaults to domain when tenant_id is unset.
     assert "target_label: tenant" in content
     assert 'replacement: "example.com"' in content
+
+
+def _prometheus_yml(config: NexusConfig, env: BootstrapEnv, **overrides: str) -> str:
+    env = replace(
+        env,
+        monitoring_endpoint="https://metrics.example.com",
+        monitoring_token="fake-token",
+        **overrides,
+    )
+    sidecars = _render_grafana(config, env).sidecars
+    return next(s for s in sidecars if s.relative_path == "prometheus.yml").content
+
+
+def test_grafana_summary_mode_pushes_only_the_summary(
+    full_config: NexusConfig, full_env: BootstrapEnv
+) -> None:
+    """The rules are loaded from where compose mounts them, and every
+    series they record passes the only filter in front of the push."""
+    config = yaml.safe_load(_prometheus_yml(full_config, full_env, monitoring_mode="summary"))
+
+    grafana = REPO_ROOT / "stacks" / "grafana"
+    compose = yaml.safe_load((grafana / "docker-compose.yml").read_text())
+    mounts = dict(v.split(":")[:2] for v in compose["services"]["prometheus"]["volumes"])
+    assert config["rule_files"] == [mounts["./summary-rules.yml"]]
+
+    [target] = config["remote_write"]
+    assert target["authorization"]["credentials"] == "fake-token"
+    assert target["metadata_config"] == {"send": False}
+    keep, tenant = target["write_relabel_configs"]
+    assert keep["action"] == "keep"
+    assert keep["source_labels"] == ["__name__"]
+    assert tenant["target_label"] == "tenant"
+
+    [group] = yaml.safe_load((grafana / "summary-rules.yml").read_text())["groups"]
+    assert group["interval"] == "5m"
+    names = [rule["record"] for rule in group["rules"]]
+    assert len(names) == len(set(names))
+    assert [n for n in names if not re.fullmatch(keep["regex"], n)] == []
+    for raw in ("node_cpu_seconds_total", "container_last_seen", "up"):
+        assert not re.fullmatch(keep["regex"], raw)
+
+
+def test_grafana_full_mode_is_the_default(full_config: NexusConfig, full_env: BootstrapEnv) -> None:
+    unset = _prometheus_yml(full_config, full_env)
+    assert unset == _prometheus_yml(full_config, full_env, monitoring_mode="full")
+    assert "rule_files" not in yaml.safe_load(unset)
+    assert "summary" not in unset
+
+
+def test_grafana_unknown_monitoring_mode_aborts(
+    full_config: NexusConfig, full_env: BootstrapEnv
+) -> None:
+    with pytest.raises(ServiceEnvError, match="MONITORING_MODE"):
+        _prometheus_yml(full_config, full_env, monitoring_mode="sumary")
 
 
 def test_grafana_tenant_id_overrides_domain_when_set(

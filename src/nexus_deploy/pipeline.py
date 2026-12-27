@@ -475,6 +475,7 @@ def run_pipeline(
             subdomain_separator=tfvars_config.subdomain_separator,
             monitoring_endpoint=os.environ.get("MONITORING_ENDPOINT") or None,
             monitoring_token=os.environ.get("MONITORING_TOKEN") or None,
+            monitoring_mode=os.environ.get("MONITORING_MODE") or None,
             tenant_id=os.environ.get("TENANT_ID") or None,
         )
         gh_mirror_repos_list = (

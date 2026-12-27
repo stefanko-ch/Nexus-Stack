@@ -45,6 +45,12 @@ two together to enable; leaving either empty keeps remote_write off.
 | `MONITORING_TOKEN` | Yes (with ENDPOINT) | Bearer token issued by your central monitoring tier (per-stack / per-tenant) |
 | `TENANT_ID` | Optional | Tenant label injected into every series. Defaults to your `DOMAIN` secret when unset |
 
+One optional repository **variable** (not a secret):
+
+| Variable | Value |
+|---|---|
+| `MONITORING_MODE` | `full` (default) pushes almost every series, `summary` only [five-minute aggregates](#summary-mode). Any other value stops the spin-up |
+
 Set them under **Settings → Secrets and variables → Actions → New
 repository secret**, then run **Spin Up** — the next render of
 `stacks/grafana/prometheus.yml` will include the `remote_write` block.
@@ -59,7 +65,7 @@ with no `remote_write` at all.
 
 ## What gets sent
 
-Every Prometheus scrape target you already run locally:
+In the default `full` mode, every Prometheus scrape target you already run locally:
 
 - `prometheus` (Prometheus self-monitoring)
 - `node-exporter` (host CPU/RAM/Disk/Network)
@@ -80,7 +86,35 @@ Two relabel rules filter the stream:
    the token → tenant_id mapping, so a malicious stack can't spoof
    another tenant's bucket by editing this label.
 
+### Summary mode
+
+With `MONITORING_MODE=summary`, Prometheus computes a summary every five
+minutes ([`summary-rules.yml`](../../stacks/grafana/summary-rules.yml)) and
+pushes nothing else. That suits a receiver that stores values for months
+rather than a metrics database.
+
+| Series (prefix `nexus:`) | Meaning |
+|---|---|
+| `host_cpu_ratio`, `host_memory_used_bytes` | average and peak of the server, as `:avg5m` and `:max5m` |
+| `host_cpu_count`, `host_memory_total_bytes`, `host_load5`, `host_boot_time_seconds` | size, load and start of the server |
+| `host_disk_used_bytes`, `host_disk_total_bytes` | the root file system |
+| `host_network_receive_bytes_per_second`, `host_network_transmit_bytes_per_second` | average traffic of the server |
+| `host_oom_kills:increase5m` | processes killed for lack of memory, on the whole server |
+| `container_cpu_cores`, `container_memory_bytes` | average and peak per container |
+| `container_memory_limit_bytes` | only for a container that has a limit |
+| `container_restarts:5m` | restarts seen in the last five minutes |
+| `container_healthy` | 0 when the health check never passed in five minutes, which includes a container that is still starting. No value without a health check |
+
+A container that is not running has no values. `container_restarts:5m` is a
+lower bound: a container that restarts faster than the 15-second scrapes can
+be counted too rarely.
+
+The summary leaves out container logs, as `full` does.
+
 ## Resource impact
+
+These figures are for `full` mode.
+
 
 - **RAM**: ~1-2 MB extra for the `remote_write` WAL buffer
 - **CPU**: negligible (~1-2% of one core during normal scraping)
