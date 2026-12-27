@@ -109,9 +109,10 @@ rather than a metrics database.
 | `container_restarts:5m` | restarts seen in the last five minutes |
 | `container_healthy` | 1 when the health check passed at any point in five minutes, 0 when it never did, which includes a container that is still starting. No value without a health check |
 
-A container that stopped keeps its values for a while, because the windows
-still hold earlier samples: most for up to five minutes, the CPU peak for up to
-seven. It has none after that.
+A container that stopped still gets values for a while, because the windows
+hold earlier samples: most are last recorded up to five minutes after the stop,
+the CPU peak up to seven. A query in the stack's own Prometheus shows the last
+one until the rules run again, up to five minutes longer.
 
 The container series are per name, not per container. When a container is
 replaced under the same name, `container_healthy` can still read 1 from the old
