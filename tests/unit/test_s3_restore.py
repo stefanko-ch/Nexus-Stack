@@ -936,6 +936,21 @@ def test_kestra_database_target_matches_its_compose_file() -> None:
     assert target.stop_during_restore == (compose["services"]["kestra"]["container_name"],)
 
 
+def test_apicurio_database_target_matches_its_compose_file() -> None:
+    """Registered schemas and their versions exist nowhere but in this
+    database (#910). Apicurio is stopped for the restore, because it is
+    already running on the empty database by then."""
+    compose = yaml.safe_load((_REPO_ROOT / "stacks/apicurio/docker-compose.yml").read_text())
+    db = compose["services"]["apicurio-db"]
+    postgres, _ = standard_targets()
+    target = {p.container: p for p in postgres}["apicurio-db"]
+
+    assert db["container_name"] == target.container
+    assert db["environment"]["POSTGRES_DB"] == target.database
+    assert db["environment"]["POSTGRES_USER"] == target.user
+    assert target.stop_during_restore == (compose["services"]["apicurio"]["container_name"],)
+
+
 def test_kestra_storage_target_matches_its_compose_file() -> None:
     compose = yaml.safe_load((_REPO_ROOT / "stacks/kestra/docker-compose.yml").read_text())
     mounts = compose["services"]["kestra"]["volumes"]

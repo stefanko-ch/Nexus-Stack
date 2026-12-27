@@ -71,7 +71,7 @@ curl http://apicurio:8080/apis/ccompat/v7/subjects
 
 Apicurio offers in-memory storage, and upstream says plainly that **"all data is lost when the container image is restarted"**. Every spin-up recreates containers here, so that option would leave the registry empty exactly when somebody needed it. This stack uses the SQL variant against its own PostgreSQL.
 
-The database directory is a bind mount under `/mnt/nexus-data/apicurio/db`, so it survives a restart. It is not in the R2 backup list, so a teardown loses it; whether the schemas should be dumped to R2 alongside Forgejo's and MLflow's is a decision worth making deliberately rather than by default — see `s3_restore.standard_targets()`.
+The database directory is a bind mount under `/mnt/nexus-data/apicurio/db`, so it survives a restart. A teardown dumps the database to R2 and the next spin-up restores it, with every artifact, version and compatibility rule. Apicurio is stopped for the moment its database is replaced, so expect one restart during that spin-up. This needs the R2 backup to be switched on, which it is by default; see [what survives a teardown](../concepts/lifecycle.md).
 
 ### Authentication
 

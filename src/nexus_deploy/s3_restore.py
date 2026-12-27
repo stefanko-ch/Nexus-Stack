@@ -303,8 +303,8 @@ def standard_targets() -> tuple[tuple[_s3.PostgresDumpTarget, ...], tuple[_s3.Rs
     The tuples below are the authoritative list; the mappings described
     further down cover only the first stacks added. Today they hold
     Postgres dumps for Gitea, Dify, HedgeDoc, Planka, Forgejo, the shared
-    Postgres, Unity Catalog, Lakekeeper, MLflow and Kestra, and filesystem
-    trees for Gitea, Forgejo, Dify, Metabase, HedgeDoc, Planka, DuckDB,
+    Postgres, Unity Catalog, Lakekeeper, MLflow, Kestra and Apicurio, and
+    filesystem trees for Gitea, Forgejo, Dify, Metabase, HedgeDoc, Planka, DuckDB,
     Langflow, Label Studio, Memgraph, Open WebUI, Flowise, Open Notebook, NiFi,
     Hop, StarRocks, the notebook stacks (Jupyter,
     Marimo, code-server) and Kestra's internal storage.
@@ -438,6 +438,17 @@ def standard_targets() -> tuple[tuple[_s3.PostgresDumpTarget, ...], tuple[_s3.Rs
             database="kestra",
             user="nexus-kestra",
             stop_during_restore=("kestra",),
+        ),
+        # Apicurio's registry: schemas, API documents, their versions and
+        # compatibility rules. Somebody registered each of them, and no
+        # migration recreates one. A producer pinned to version 3 of a
+        # schema needs that version back. Apicurio is stopped while the
+        # restore replaces the database, for the same reason as Kestra.
+        _s3.PostgresDumpTarget(
+            container="apicurio-db",
+            database="apicurio",
+            user="nexus-apicurio",
+            stop_during_restore=("apicurio",),
         ),
     )
     rsync = (

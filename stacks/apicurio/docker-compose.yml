@@ -28,10 +28,8 @@
 # WHY NOT IN-MEMORY: upstream offers it and says "all data is lost when the
 # container image is restarted". Every spin-up recreates containers, so a
 # registry on in-memory storage would be empty exactly when somebody needed
-# it. It gets a database. That database is NOT in
-# s3_restore.standard_targets(), so a teardown loses it. Whether the
-# schemas are worth a pg_dump to R2 is a decision to make deliberately; see
-# docs/stacks/apicurio.md.
+# it. It gets a database, and s3_restore.standard_targets() dumps that
+# database to R2 on teardown and restores it on spin-up.
 # =============================================================================
 
 services:
