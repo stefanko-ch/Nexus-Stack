@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.96.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.95.0...v0.96.0) (2026-12-27)
+
+
+### 🚀 Features
+
+* **ci:** Report a merged commit that is missing from the release notes ([#1093](https://github.com/stefanko-ch/Nexus-Stack/issues/1093)) ([670efdf](https://github.com/stefanko-ch/Nexus-Stack/commit/670efdf3d32b6d108d3cfcd591a9cc16beceb937))
+* **ci:** Validate every stack's compose file in pull requests ([#1091](https://github.com/stefanko-ch/Nexus-Stack/issues/1091)) ([208a244](https://github.com/stefanko-ch/Nexus-Stack/commit/208a24482561569a8141fa49b25ed73d07cb8080))
+* **control-plane:** Choose which examples a workspace gets, or none ([#1090](https://github.com/stefanko-ch/Nexus-Stack/issues/1090)) ([62d1440](https://github.com/stefanko-ch/Nexus-Stack/commit/62d144042b09fc7de2e4e6b6c1300d958fb31906))
+* **examples:** Run Spark SQL in marimo's SQL cells ([#1094](https://github.com/stefanko-ch/Nexus-Stack/issues/1094)) ([851c0ff](https://github.com/stefanko-ch/Nexus-Stack/commit/851c0ff452b1043594a7d2daf0d1bbc6b8f3dab8))
+* **stacks:** Keep Apicurio's registered schemas across a teardown ([#1092](https://github.com/stefanko-ch/Nexus-Stack/issues/1092)) ([9c8b236](https://github.com/stefanko-ch/Nexus-Stack/commit/9c8b236ffdcfc5a72b4dfc24c63b1bc537b1748f))
+
+
+### 🐛 Bug Fixes
+
+* **deploy:** Recreate a container that still reads an old copy of a mounted file ([#1085](https://github.com/stefanko-ch/Nexus-Stack/issues/1085)) ([f87684d](https://github.com/stefanko-ch/Nexus-Stack/commit/f87684dffe17182aa295a422d5aa50267a205b2c))
+* **stacks:** Remove vulnerable Python packages from the code-server image ([#1088](https://github.com/stefanko-ch/Nexus-Stack/issues/1088)) ([8864252](https://github.com/stefanko-ch/Nexus-Stack/commit/8864252fc269e8c23f060cb9df847712c486842d))
+
+
+### 🔧 Maintenance
+
+* **deps:** Update build and developer tools with known vulnerabilities ([#1089](https://github.com/stefanko-ch/Nexus-Stack/issues/1089)) ([03aee84](https://github.com/stefanko-ch/Nexus-Stack/commit/03aee84def4eebb86a63e18bfcde47ca39dfc7d3))
+* Pin every action to a commit and the server's cloudflared to a release ([#1087](https://github.com/stefanko-ch/Nexus-Stack/issues/1087)) ([89b71b7](https://github.com/stefanko-ch/Nexus-Stack/commit/89b71b7f2352842fc04f2696e99ac3bc46661a29))
+
 ## [0.95.0](https://github.com/stefanko-ch/Nexus-Stack/compare/v0.94.0...v0.95.0) (2026-12-25)
 
 
