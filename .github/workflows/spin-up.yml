@@ -655,6 +655,24 @@ jobs:
             echo "⚠️ R2 credentials not available - skipping SSH cleanup"
           fi
 
+      - name: Read which examples the workspace gets
+        # Chosen on the Control Plane's Settings page (#932). `unreadable`
+        # makes the deploy skip the examples for this run instead of
+        # guessing; see the script's header.
+        id: seed-groups
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DOMAIN: ${{ secrets.DOMAIN }}
+        run: |
+          if SEED_GROUPS=$(bash .github/scripts/read-seed-groups.sh "nexus-${DOMAIN//./-}-db"); then
+            echo "🌱 Workspace examples: $SEED_GROUPS"
+          else
+            SEED_GROUPS=unreadable
+            echo "::warning::Could not read which workspace examples were chosen. This run adds none; the next spin-up reads the setting again."
+          fi
+          echo "groups=$SEED_GROUPS" >> "$GITHUB_OUTPUT"
+
       - name: Deploy stacks
         # Phase 4c (#505): replaced ./scripts/deploy.sh with the
         # Python pipeline. Everything that was in deploy.sh now lives
@@ -686,6 +704,7 @@ jobs:
           # its 'true' default) still decides.
           NEXUS_S3_PERSISTENCE: ${{ inputs.s3_persistence || secrets.NEXUS_S3_PERSISTENCE || 'true' }}
           NEXUS_STORAGE_AREA: ${{ inputs.storage_area }}
+          NEXUS_SEED_GROUPS: ${{ steps.seed-groups.outputs.groups }}
           # R2 persistence-bucket coords. ALL derived from already-
           # existing secrets — no new operator-set secret needed:
           #   - endpoint   = https://<CF account>.r2.cloudflarestorage.com

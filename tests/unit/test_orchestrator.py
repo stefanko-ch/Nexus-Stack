@@ -509,8 +509,8 @@ def test_phases_run_in_deterministic_order(
     monkeypatch.setattr(orchestrator, "_phase_forgejo_configure", make_phase("3-workspace"))
     monkeypatch.setattr(orchestrator, "_phase_compose_restart", make_phase("4-compose-restart"))
     monkeypatch.setattr(orchestrator, "_phase_kestra_secret_sync", make_phase("5-kestra-ss"))
-    monkeypatch.setattr(orchestrator, "_phase_kestra_register", make_phase("6-kestra-reg"))
-    monkeypatch.setattr(orchestrator, "_phase_seed", make_phase("7-seed"))
+    monkeypatch.setattr(orchestrator, "_phase_kestra_register", make_phase("7-kestra-reg"))
+    monkeypatch.setattr(orchestrator, "_phase_seed", make_phase("6-seed"))
     monkeypatch.setattr(orchestrator, "_phase_woodpecker_oauth", make_phase("8-wp-oauth"))
     monkeypatch.setattr(orchestrator, "_phase_woodpecker_apply", make_phase("9-wp-apply"))
     monkeypatch.setattr(orchestrator, "_phase_mirror_setup", make_phase("10-mirror"))
@@ -531,8 +531,8 @@ def test_phases_run_in_deterministic_order(
         "3-workspace",
         "4-compose-restart",
         "5-kestra-ss",
-        "6-kestra-reg",
-        "7-seed",
+        "6-seed",
+        "7-kestra-reg",
         "8-wp-oauth",
         "9-wp-apply",
         "10-mirror",
@@ -1119,6 +1119,65 @@ def test_phase_seed_ok(orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPat
     result = orchestrator._phase_seed(MagicMock())
     assert result.status == "ok"
     assert "created=4" in result.detail
+
+
+def test_phase_seed_passes_the_choice_on(
+    orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nexus_deploy.seeder import SeedChoice, SeedResult
+
+    orchestrator.state.forgejo_token = "tok"
+    orchestrator.seed_choice = SeedChoice(frozenset({"marimo"}))
+    run = MagicMock(return_value=SeedResult(created=1, skipped=0, failed=0))
+    monkeypatch.setattr("nexus_deploy.orchestrator._seeder.run_seed_for_repo", run)
+    monkeypatch.setattr("nexus_deploy.orchestrator.Path.is_dir", lambda self: True)
+    assert orchestrator._phase_seed(MagicMock()).status == "ok"
+    assert run.call_args.kwargs["choice"] == SeedChoice(frozenset({"marimo"}))
+
+
+def test_no_examples_skips_both_seed_phases_and_keeps_the_hand_off(
+    orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nexus_deploy.seeder import parse_seed_choice
+
+    run = MagicMock()
+    monkeypatch.setattr("nexus_deploy.orchestrator._seeder.run_seed_for_repo", run)
+    orchestrator.state.forgejo_token = "tok"
+    orchestrator.seed_choice = parse_seed_choice("none")
+    result = orchestrator._phase_seed(MagicMock())
+    assert (result.status, "switched off" in result.detail) == ("skipped", True)
+
+    orchestrator.gh_mirror_repos = ["https://github.com/o/r.git"]
+    orchestrator.state.workspace_name = "ws"
+    orchestrator.state.workspace_owner = "user"
+    result = orchestrator._phase_mirror_seed_rerun(MagicMock())
+    assert (result.status, "switched off" in result.detail) == ("skipped", True)
+    # mirror-finalize reads the workspace from the state.
+    assert (orchestrator.state.repo_name, orchestrator.state.forgejo_repo_owner) == ("ws", "user")
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        ("all", True),
+        ("kestra,marimo", True),
+        ("marimo", False),
+        ("none", False),
+        ("unreadable", True),
+    ],
+)
+def test_kestra_expects_the_examples_unless_the_owner_opted_out(
+    orchestrator: Orchestrator, monkeypatch: pytest.MonkeyPatch, setting: str, expected: bool
+) -> None:
+    from nexus_deploy.seeder import parse_seed_choice
+
+    orchestrator.config = NexusConfig.from_secrets_json('{"kestra_admin_password": "x"}')
+    register = MagicMock(side_effect=OSError("stop here"))
+    monkeypatch.setattr("nexus_deploy.orchestrator._kestra.run_register_system_flows", register)
+    orchestrator.seed_choice = parse_seed_choice(setting)
+    orchestrator._phase_kestra_register(_ssh_with_tunnel())
+    assert register.call_args.kwargs["expect_seeds"] is expected
 
 
 def test_phase_seed_partial_when_some_failed_but_progress_made(

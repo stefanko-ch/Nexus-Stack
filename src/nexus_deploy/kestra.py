@@ -486,7 +486,7 @@ tasks:
     password: "{{{{ secret('FORGEJO_TOKEN') }}}}"
     namespace: "{{{{ flow.namespace }}}}"
     gitDirectory: nexus_seeds/kestra/workflows
-"""
+{seed_directory_option}"""
 
 # Two SyncFlows tasks, and only the second carries
 # `failOnMissingDirectory: false`.
@@ -500,9 +500,17 @@ tasks:
 # only the signal was wrong, which is the worst kind of red -- it teaches
 # people to ignore the colour.
 #
-# Deliberately NOT set on sync-seeds: `nexus_seeds/kestra/flows` is written by
-# the seeding phase, so its absence means seeding did not happen. That one
-# should stay loud.
+# Deliberately NOT set on sync-seeds by default: `nexus_seeds/kestra/flows` is
+# written by the seeding phase, so its absence means seeding did not happen.
+# That one should stay loud.
+#
+# The exception is a stack whose owner switched the Kestra examples off
+# (#932). There the folder is missing on purpose, and `{seed_directory_option}`
+# adds the option to sync-seeds and to git-sync. Measured against Kestra
+# 2.0.8 with a repository that has neither folder: without the option both
+# tasks fail, with it both succeed. sync-seeds then still applies
+# `delete: true`, so flows left in nexus-tutorials.* are removed with the
+# folder that held them.
 #
 # `failOnMissingDirectory` verified against Kestra 2.0 rather than assumed:
 # the flow registers with it (200), while an invented property is rejected
@@ -522,7 +530,7 @@ tasks:
     targetNamespace: nexus-tutorials
     includeChildNamespaces: true
     delete: true
-  - id: sync-user
+{seed_directory_option}  - id: sync-user
     type: io.kestra.plugin.git.SyncFlows
     url: http://forgejo:3000/{repo_owner}/{repo_name}.git
     branch: {branch}
@@ -610,6 +618,7 @@ def render_system_flow_yaml(
     repo_name: str,
     branch: str,
     admin_username: str,
+    seed_directory_option: str = "",
 ) -> str:
     """Substitute placeholders into a system-flow YAML template.
 
@@ -623,6 +632,7 @@ def render_system_flow_yaml(
         repo_name=repo_name,
         branch=branch,
         admin_username=admin_username,
+        seed_directory_option=seed_directory_option,
     )
 
 
@@ -632,8 +642,12 @@ def render_system_flows(
     repo_name: str,
     branch: str,
     admin_username: str,
+    expect_seeds: bool = True,
 ) -> dict[str, str]:
     """Return ``{full_name: yaml_body}`` for all three system flows.
+
+    ``expect_seeds=False`` renders the pulls so that a workspace without
+    the Kestra examples is not a failure.
 
     Three flows in the bi-directional sync system:
       - ``system.git-sync`` (pull, namespace files; spin-up only)
@@ -646,9 +660,14 @@ def render_system_flows(
         "branch": branch,
         "admin_username": admin_username,
     }
+    seed_option = "" if expect_seeds else "    failOnMissingDirectory: false\n"
     return {
-        "system.git-sync": render_system_flow_yaml(GIT_SYNC_FLOW_TEMPLATE, **common),
-        "system.flow-sync": render_system_flow_yaml(FLOW_SYNC_FLOW_TEMPLATE, **common),
+        "system.git-sync": render_system_flow_yaml(
+            GIT_SYNC_FLOW_TEMPLATE, **common, seed_directory_option=seed_option
+        ),
+        "system.flow-sync": render_system_flow_yaml(
+            FLOW_SYNC_FLOW_TEMPLATE, **common, seed_directory_option=seed_option
+        ),
         "system.flow-export": render_system_flow_yaml(FLOW_EXPORT_FLOW_TEMPLATE, **common),
     }
 
@@ -720,6 +739,7 @@ def run_register_system_flows(
     branch: str,
     admin_email: str,
     trigger_onboarding: bool = True,
+    expect_seeds: bool = True,
     ready_timeout_s: float = 60.0,
     onboarding_timeout_s: float = 60.0,
 ) -> SystemFlowsResult:
@@ -730,6 +750,12 @@ def run_register_system_flows(
     passing the local ``base_url`` (e.g. ``http://localhost:8085``).
     Keeping the tunnel concern outside this function makes the logic
     testable against ``responses``-mocked HTTP without an ssh roundtrip.
+
+    ``expect_seeds`` is False only when the owner chose to have no Kestra
+    examples (``SeedChoice.opted_out_of``), never on a guess, because
+    sync-seeds then deletes the flows of a folder that is gone:
+    the pulls then tolerate the missing folders, and the seeded flow is
+    not looked for.
 
     ``ready_timeout_s`` / ``onboarding_timeout_s`` are exposed primarily
     so unit tests can drive the orchestrator to completion in
@@ -759,6 +785,7 @@ def run_register_system_flows(
         repo_name=repo_name,
         branch=branch,
         admin_username=config.admin_username or DEFAULT_ADMIN_USERNAME,
+        expect_seeds=expect_seeds,
     )
     register_results = register_all_system_flows(client, flows)
 
@@ -800,6 +827,9 @@ def run_register_system_flows(
     # incomplete sync.
     if exec_state != "SUCCESS":
         return SystemFlowsResult(flows=register_results, execution_state=exec_state)
+
+    if not expect_seeds:
+        return SystemFlowsResult(flows=register_results, execution_state="SUCCESS")
 
     # Post-success verification: the canonical seeded flow
     # (nexus-tutorials.r2-taxi-pipeline) must be visible in Kestra.

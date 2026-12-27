@@ -54,7 +54,12 @@ from nexus_deploy.r2_tokens import (
     cleanup_orphan_tokens,
 )
 from nexus_deploy.secret_sync import StackTarget, run_sync_for_stack
-from nexus_deploy.seeder import _is_safe_repo_path, run_seed_for_repo
+from nexus_deploy.seeder import (
+    SEED_GROUPS_ENV,
+    _is_safe_repo_path,
+    parse_seed_choice,
+    run_seed_for_repo,
+)
 from nexus_deploy.service_env import (
     ForgejoWorkspaceConfig,
     ServiceEnvError,
@@ -816,6 +821,8 @@ def _kestra_register_system_flows(args: list[str]) -> int:
     - ``WORKSPACE_BRANCH`` — git branch (default ``main``)
     - ``KESTRA_HOST`` — SSH host alias (default ``nexus``); exposed
       so a future test deploy can target a different alias
+    - ``NEXUS_SEED_GROUPS`` — which examples the workspace gets, as
+      ``read-seed-groups.sh`` prints it (default: all)
 
     Exit codes:
     - 0: both flows registered (or already-up-to-date) AND the
@@ -892,6 +899,9 @@ def _kestra_register_system_flows(args: list[str]) -> int:
                 repo_name=repo_name,
                 branch=branch,
                 admin_email=kestra_username,
+                expect_seeds=not parse_seed_choice(
+                    os.environ.get(SEED_GROUPS_ENV, "")
+                ).opted_out_of("kestra"),
             )
     except SSHError as exc:
         # SSHError is the typed transport-failure path from ssh.py.

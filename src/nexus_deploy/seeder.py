@@ -90,6 +90,63 @@ _RESULT_PATTERN = re.compile(
 _HISTORY_SUFFIX = "-history.json"
 
 
+# Which example groups to seed, from the Control Plane's Settings page.
+# spin-up.yml reads it from D1 with .github/scripts/read-seed-groups.sh.
+SEED_GROUPS_ENV = "NEXUS_SEED_GROUPS"
+
+
+@dataclass(frozen=True)
+class SeedChoice:
+    """Which top-level folders of the seed tree a workspace gets (#932).
+
+    ``groups`` is None for all of them, and empty for none.
+    ``skip_detail`` says why it is empty, for the deploy log.
+    ``is_known`` is False when the setting could not be read: nothing is
+    seeded then either, but nobody decided against the examples.
+    """
+
+    groups: frozenset[str] | None = None
+    skip_detail: str = ""
+    is_known: bool = True
+
+    @property
+    def is_none(self) -> bool:
+        return self.groups is not None and not self.groups
+
+    def includes(self, group: str) -> bool:
+        return self.groups is None or group in self.groups
+
+    def opted_out_of(self, group: str) -> bool:
+        """True only when the owner's own choice leaves ``group`` out.
+
+        Kestra may treat a missing examples folder as intended, and delete
+        the flows that came from it, on that choice and nothing less. So an
+        unreadable setting is not an opt-out, and neither is a folder that
+        the checkout does not have.
+        """
+        return self.is_known and not self.includes(group)
+
+
+def parse_seed_choice(raw: str) -> SeedChoice:
+    """Parse ``all`` | ``none`` | ``unreadable`` | ``kestra,marimo``.
+
+    Empty means the variable was not passed (a run outside spin-up.yml)
+    and keeps the default, all groups. ``unreadable`` seeds nothing: see
+    the header of ``read-seed-groups.sh`` for why it is not ``all``.
+    """
+    value = raw.strip()
+    if value in ("", "all"):
+        return SeedChoice()
+    if value == "none":
+        return SeedChoice(frozenset(), "examples are switched off in the Control Plane settings")
+    if value == "unreadable":
+        return SeedChoice(
+            frozenset(), "the examples setting could not be read, none added", is_known=False
+        )
+    groups = frozenset(g.strip() for g in value.split(",") if g.strip())
+    return SeedChoice(groups, "" if groups else "no example group chosen")
+
+
 @dataclass(frozen=True)
 class SeedFile:
     """One file to upload.
@@ -236,10 +293,17 @@ def write_seed_history(repo_root: Path, root: Path) -> Path:
     return path
 
 
-def list_seed_files(root: Path, prefix: str = "nexus_seeds/") -> list[SeedFile]:
+def list_seed_files(
+    root: Path,
+    prefix: str = "nexus_seeds/",
+    choice: SeedChoice | None = None,
+) -> list[SeedFile]:
     """Walk ``root`` recursively, return SeedFiles sorted by ``repo_path``.
 
     Behaviour:
+    - With a ``choice`` that names groups, only files below those
+      top-level folders are returned. A named folder that does not exist
+      (any more) is reported on stderr and otherwise ignored.
     - Symlinks are skipped (``Path.is_file()`` follows symlinks but we
       filter via ``Path.is_symlink()`` upfront — see R6).
     - Hidden files (starting with ``.``) are NOT excluded by default
@@ -259,6 +323,10 @@ def list_seed_files(root: Path, prefix: str = "nexus_seeds/") -> list[SeedFile]:
 
     root_resolved = root.resolve()
     history = load_seed_history(root)
+    choice = choice or SeedChoice()
+    for group in sorted(choice.groups or ()):
+        if not (root / group).is_dir():
+            sys.stderr.write(f"  ⚠ No example group named {group!r} — ignored\n")
     results: list[SeedFile] = []
 
     for local_path in sorted(root.rglob("*")):
@@ -277,6 +345,8 @@ def list_seed_files(root: Path, prefix: str = "nexus_seeds/") -> list[SeedFile]:
             continue
 
         rel = local_resolved.relative_to(root_resolved)
+        if not choice.includes(rel.parts[0]):
+            continue
         repo_path = f"{prefix}{rel.as_posix()}"
         if not _is_safe_repo_path(repo_path):
             sys.stderr.write(f"  ⚠ Skipping seed with unsafe path: {repo_path}\n")
@@ -499,6 +569,7 @@ def run_seed_for_repo(
     root: Path,
     token: str,
     prefix: str = "nexus_seeds/",
+    choice: SeedChoice | None = None,
     push_dir: Path | None = None,
     script_runner: ScriptRunner | None = None,
     rsync_runner: RsyncRunner | None = None,
@@ -516,7 +587,7 @@ def run_seed_for_repo(
     ``script_runner`` / ``rsync_runner`` are dependency-injection
     seams for tests; production callers leave them None.
     """
-    files = list_seed_files(root, prefix=prefix)
+    files = list_seed_files(root, prefix=prefix, choice=choice)
     payloads = encode_payloads(files)
 
     actual_push_dir = push_dir or Path("/tmp/seed-push")  # noqa: S108

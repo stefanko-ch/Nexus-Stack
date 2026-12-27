@@ -394,6 +394,24 @@ def test_pipeline_aborts_when_run_all_hard_fails(
         )
 
 
+def test_pipeline_hands_the_examples_choice_to_the_orchestrator(
+    project_root: Path,
+    fake_tofu_runner: MagicMock,
+    setup_mocks: dict[str, Any],
+    mock_orchestrator: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NEXUS_SEED_GROUPS comes from the Control Plane's setting (#932)."""
+    from nexus_deploy.seeder import SeedChoice
+
+    created = MagicMock(return_value=mock_orchestrator)
+    monkeypatch.setattr("nexus_deploy.pipeline.Orchestrator", created)
+    monkeypatch.setenv("NEXUS_SEED_GROUPS", "kestra,marimo")
+    run_pipeline(project_root=project_root, options=PipelineOptions(), tofu_runner=fake_tofu_runner)
+    choice = created.call_args.kwargs["seed_choice"]
+    assert choice == SeedChoice(frozenset({"kestra", "marimo"}))
+
+
 # ---------------------------------------------------------------------------
 # R-banner-renders
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
+import { seedGroups } from '../lib/workspace-seeds';
 ---
 
 <Layout title="Settings" activeNav="settings" narrow={true}>
@@ -82,6 +83,39 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
     </div>
   </div>
 
+  <!-- Workspace examples: hidden until the stored choice has been read -->
+  <div class="panel" id="seeds-panel" hidden>
+    <h2>Workspace Examples</h2>
+    <div class="setting-info" id="seeds-help">
+      Example files each spin-up adds to the workspace repository, under <code>nexus_seeds/</code>.
+      A change takes effect at the next spin-up. Files that are already in the workspace stay there.
+    </div>
+    <fieldset class="seed-choice" aria-describedby="seeds-help">
+      <legend class="visually-hidden">Which examples to add</legend>
+      <label><input type="radio" name="seed-mode" value="all" /> All examples</label>
+      <label><input type="radio" name="seed-mode" value="none" /> No examples</label>
+      {seedGroups.length > 0 && (
+        <>
+          <label><input type="radio" name="seed-mode" value="selected" /> Only these folders</label>
+          <div class="seed-groups" id="seed-groups">
+            {seedGroups.map((group) => (
+              <label>
+                <input type="checkbox" name="seed-group" value={group.name} />
+                <span>{group.name}</span>
+                <span class="setting-info">{group.files} {group.files === 1 ? 'file' : 'files'}</span>
+                <span class="setting-info seed-stack-off" data-stack={group.name} hidden>stack not enabled</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </fieldset>
+    <div class="message-actions">
+      <span class="setting-info" id="seeds-note" role="status"></span>
+      <button class="btn-primary" id="btn-save-seeds" type="button" disabled>Save Examples</button>
+    </div>
+  </div>
+
   <!-- Instance message: shown to the admin only, who alone may change it -->
   <div class="panel" id="message-panel" hidden>
     <h2>Message on Every Page</h2>
@@ -120,7 +154,42 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
 
   .silent-banner.visible { display: block; }
 
-  #message-panel[hidden] { display: none; }
+  #message-panel[hidden],
+  #seeds-panel[hidden],
+  .seed-stack-off[hidden] { display: none; }
+
+  .seed-choice {
+    margin: 0.8rem 0 0;
+    padding: 0;
+    border: 0;
+    font-size: 0.85rem;
+  }
+
+  .seed-choice label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.35rem 0;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .seed-choice input { accent-color: var(--accent); }
+
+  .seed-groups { padding-left: 1.6rem; }
+
+  .seed-groups.inactive { opacity: 0.5; }
+
+  .seed-stack-off { color: var(--warning); }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
   #message-input {
     display: block;
@@ -449,6 +518,95 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
     panel.hidden = false;
   }
 
+  async function loadSeedSetting() {
+    const panel = document.getElementById('seeds-panel');
+    const list = document.getElementById('seed-groups');
+    const note = document.getElementById('seeds-note');
+    const save = document.getElementById('btn-save-seeds');
+    const modes = Array.from(document.querySelectorAll('input[name="seed-mode"]'));
+    const boxes = Array.from(document.querySelectorAll('input[name="seed-group"]'));
+    let saved = '';
+    let saving = false;
+
+    function current() {
+      const mode = (modes.find((m) => m.checked) || {}).value || '';
+      const groups = mode === 'selected' ? boxes.filter((b) => b.checked).map((b) => b.value).sort() : [];
+      return { mode, groups };
+    }
+
+    function refresh() {
+      const choice = current();
+      const selecting = choice.mode === 'selected';
+      const empty = selecting && choice.groups.length === 0;
+      boxes.forEach((b) => { b.disabled = !selecting; });
+      if (list) list.classList.toggle('inactive', !selecting);
+      note.textContent = empty ? 'Choose at least one folder' : '';
+      save.disabled = saving || !choice.mode || empty || JSON.stringify(choice) === saved;
+    }
+
+    // Only folders this page knows: a saved folder that has since left the
+    // repository has no checkbox, and saving again drops it.
+    function show(data) {
+      modes.forEach((m) => { m.checked = m.value === data.mode; });
+      boxes.forEach((b) => { b.checked = data.groups.includes(b.value); });
+      saved = JSON.stringify({ mode: data.mode, groups: data.groups.slice().sort() });
+    }
+
+    try {
+      const response = await fetch(API_URL + '/api/workspace-seeds', { credentials: 'same-origin' });
+      // A guest may not read this, and has nothing to decide here.
+      if (response.status === 403) return;
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || 'answered ' + response.status);
+      show(data);
+    } catch (error) {
+      console.error('Failed to load the examples setting:', error);
+      showToast('Could not load the workspace examples setting', 'error');
+      return;
+    }
+
+    refresh();
+    modes.concat(boxes).forEach((input) => { input.onchange = refresh; });
+    save.onclick = async function() {
+      const choice = current();
+      saving = true;
+      refresh();
+      try {
+        const response = await fetch(API_URL + '/api/workspace-seeds', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(choice),
+        });
+        const data = await response.json();
+        if (data.success) {
+          // Not show(data): it would undo a change made while saving.
+          saved = JSON.stringify({ mode: data.mode, groups: data.groups });
+          showToast('Examples saved for the next spin-up');
+        } else {
+          showToast(data.error || 'Failed to save the examples', 'error');
+        }
+      } catch {
+        showToast('Failed to save the examples', 'error');
+      }
+      saving = false;
+      refresh();
+    };
+    panel.hidden = false;
+
+    // A folder named after a stack is for that stack. Only a hint, so a
+    // failed lookup just leaves it out.
+    try {
+      const response = await fetch(API_URL + '/api/services', { credentials: 'same-origin' });
+      const data = await response.json();
+      const off = new Set((data.services || []).filter((s) => !s.enabled).map((s) => s.name));
+      document.querySelectorAll('.seed-stack-off').forEach((hint) => {
+        hint.hidden = !off.has(hint.dataset.stack);
+      });
+    } catch (error) {
+      console.error('Failed to look up the enabled stacks:', error);
+    }
+  }
+
   async function loadHistory() {
     try {
       const response = await fetch(API_URL + '/api/status', { credentials: 'same-origin' });
@@ -489,6 +647,7 @@ import { defaultMessage, MAX_MESSAGE_LENGTH } from '../lib/instance-message';
   fetchInfo();
   loadScheduledTeardownConfig();
   loadEmailSettings();
+  loadSeedSetting();
   loadMessageSetting();
   loadHistory();
 </script>

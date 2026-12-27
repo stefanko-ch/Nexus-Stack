@@ -86,6 +86,8 @@ If a new stack needs its own per-stack folder, add it under `workspace-seeds/<st
 
 The orchestrator's `_phase_seed` (in `src/nexus_deploy/orchestrator.py`, delegating to `run_seed_for_repo` in `src/nexus_deploy/seeder.py`), after the workspace repo exists, walks every file under `examples/workspace-seeds/`, base64-encodes it, and POSTs it to the internal Forgejo API (`http://localhost:3202/api/v1/repos/<owner>/<repo>/contents/<path>`, accessed via SSH from the runner) with the relative path. `<owner>` is the Forgejo admin in the default workspace-repo case, or the user's Forgejo username in the GH_MIRROR_REPOS+user-fork case (`workspace_coords.py` resolves this and the pipeline passes it as `FORGEJO_REPO_OWNER`).
 
+Which files it walks is the stack owner's choice (#932): on the Control Plane's [Settings page](../docs/user-guides/settings.md#workspace-examples) they pick all, none, or some of the top-level folders. The choice is the D1 config value `seed_groups` (`all`, `none`, or folder names joined by commas; no row means `all`). `spin-up.yml` reads it with `.github/scripts/read-seed-groups.sh` and passes it on as `NEXUS_SEED_GROUPS`. The page lists the folders it finds at build time, so a new top-level folder appears there by itself; its name may contain only `a-z`, `0-9`, `-` and `_`. A folder named after a stack is marked when that stack is not enabled.
+
 - HTTP **201/200** → file created. Counted as `SEEDED`.
 - HTTP **422** → file already exists. Then:
   - if its content is still byte-for-byte a version Nexus-Stack shipped earlier, nobody has edited it, and it is **updated** to the current version (`PUT`, counted as `updated`);
