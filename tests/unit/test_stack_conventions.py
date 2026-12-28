@@ -2309,6 +2309,33 @@ def test_kestra_flows_parse_as_yaml() -> None:
             assert key in parsed, f"{name} has no `{key}`"
 
 
+@pytest.mark.parametrize("stack", ["code-server", "kestra", "marimo", "spark"])
+def test_proven_stacks_have_a_health_check(stack: str) -> None:
+    """Without one, a stack that hangs looks the same as one that works.
+
+    Kestra had a check on its database only, so nothing reported a Kestra
+    that no longer answered.
+    """
+    services = yaml.safe_load((STACKS_DIR / stack / "docker-compose.yml").read_text())["services"]
+    main = next(s for s in services.values() if s.get("container_name") == stack)
+    assert main.get("healthcheck", {}).get("test"), f"{stack} has no health check"
+
+
+def test_kestra_health_check_covers_the_database() -> None:
+    """`/health/liveness` keeps saying UP while the database is stopped.
+
+    Measured on v2.0.8: `/health` on the management port gave no answer then.
+    It hangs rather than failing, so curl needs its own limit, and that limit
+    has to end before Docker's.
+    """
+    compose = yaml.safe_load((STACKS_DIR / "kestra" / "docker-compose.yml").read_text())
+    check = compose["services"]["kestra"]["healthcheck"]
+    test = check["test"]
+    assert test[-1] == "http://localhost:8081/health"
+    assert "-fsS" in test
+    assert int(test[test.index("--max-time") + 1]) < int(check["timeout"].removesuffix("s"))
+
+
 def test_kestra_tasks_reach_the_api_internally() -> None:
     """Tasks calling Kestra's own API must not go through the public hostname.
 
