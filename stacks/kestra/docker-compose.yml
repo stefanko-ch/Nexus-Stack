@@ -129,6 +129,17 @@ services:
       - /mnt/nexus-data/kestra/storage:/app/storage
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/kestra-wd:/tmp/kestra-wd
+    # Port 8081 is Kestra's management port; it is not published. `/health`
+    # and not `/health/liveness`: with the database stopped, `/health` gave
+    # no answer within 8 s while liveness kept saying UP (measured on
+    # v2.0.8). Without `--max-time` such a probe would hang until Docker's
+    # own timeout. The image ships curl.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--max-time", "8", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 3m
     depends_on:
       kestra-postgres:
         condition: service_healthy

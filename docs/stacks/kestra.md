@@ -100,6 +100,21 @@ The stack includes:
 - **Kestra** - Main workflow engine with web UI
 - **PostgreSQL** - Database for workflow state and metadata
 
+### Health check
+
+The `kestra` container asks Kestra's own `/health` every 30 seconds, on the
+management port 8081 inside the container. That answer covers the database
+connection too. After three failures in a row Docker shows the container as
+`unhealthy`:
+
+```bash
+ssh nexus "docker inspect -f '{{json .State.Health}}' kestra"
+```
+
+`unhealthy` is a status only; Docker does not restart the container for it.
+With its database gone for about a minute, Kestra 2.0.8 stops by itself, and
+the restart policy starts it again.
+
 ### Persistence
 
 A teardown saves Kestra to R2 and the next
