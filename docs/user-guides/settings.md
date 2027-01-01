@@ -34,11 +34,12 @@ To change server type or location, edit `config.tfvars` and re-deploy — the Co
 
 ## Scheduled Teardown
 
-The cron worker can auto-teardown your stack on a daily schedule so you don't pay for an idle server overnight.
+The cron worker can tear your stack down automatically, so you don't pay for an idle server: every day at a fixed time, or a number of hours after each spin-up.
 
 ![Scheduled Teardown block with the enable toggle, next teardown countdown, remaining daily extensions, and a Delay Teardown by 4 Hours button](./assets/settings-scheduled-teardown.png)
 
-- **Toggle** — Enable or disable the automatic daily teardown.
+- **Toggle** — Enable or disable the automatic teardown.
+- **When** — Every day at a fixed time (the default), or 3, 5, 8 or 12 hours after each spin-up. Only the administrator can change it. See [Teardown some hours after the spin-up](#teardown-some-hours-after-the-spin-up).
 - **Next teardown** — Shows the scheduled time and how much time is remaining.
 - **Extensions remaining** — How many times you can still delay teardown today (resets at UTC midnight).
 - **Delay Teardown by 4 Hours** — Holds the teardown off until four hours from the moment you click, not four hours past the scheduled time. Useful when you're mid-session. Limited to 3 extensions per UTC day by default.
@@ -52,6 +53,16 @@ If the **Shutdown Warning Email** arrives while you are still working — by def
 ![Scheduled Teardown block after a delay: it reads "Teardown delayed until" with the new time, and 2 of 3 daily extensions remain](./assets/settings-teardown-delayed.png)
 
 **A delay moves tonight's teardown; it does not cancel it.** When the scheduled time comes, the teardown stands down, and once the delay has ended the stack is torn down at the next check. The check runs every 15 minutes by default, so a teardown delayed until 01:47 happens at 02:00. A delay that ends before the scheduled time changes nothing: the teardown runs at its usual time. If the stack was torn down by hand in the meantime, nothing further happens. No second warning email is sent before the postponed teardown.
+
+### Teardown some hours after the spin-up
+
+With a duration chosen under **When**, the fixed daily time no longer applies. The stack is torn down that many hours after the spin-up has finished, so an evening session can run past the usual time and a morning session ends before it.
+
+- **The time of day is not exact.** The Worker checks every 15 minutes by default, and the teardown starts at the first check after the time is up. The block shows the exact due time once the first check after a spin-up has run.
+- **You are always warned first.** The Shutdown Warning Email goes out at the first check in the last 15 minutes, and the teardown comes at a later check. This also holds if you pick a duration the stack has already passed.
+- **Delaying works the same way**: four hours from the click, by default. While more time than that is left, the button is disabled, because a delay would change nothing. A delayed teardown gets a warning email of its own.
+- **If a teardown fails**, the hours count again from there.
+- **Twelve hours is the most** you can choose, so a stack never runs longer than a day because of this setting.
 
 ## What survives a teardown
 
@@ -72,7 +83,7 @@ is safe whichever stacks you use.
 
 Two email notifications can be toggled independently:
 
-- **Shutdown Warning Email** — Sent before the scheduled daily teardown as a heads-up.
+- **Shutdown Warning Email** — Sent before an automatic teardown as a heads-up.
 - **Stack Online Email** — Sent when the stack is back online after a spin-up.
 
 Both the admin and the stack's user can change these, since whether you get the mails is your own choice. Guests cannot.

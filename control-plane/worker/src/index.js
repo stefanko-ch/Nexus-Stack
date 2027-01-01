@@ -10,6 +10,8 @@
  * - teardown_timezone: "Europe/Zurich" (default)
  * - teardown_time: "22:00" (default)
  * - notification_time: "21:45" (default, 15 min before)
+ * - teardown_after_hours: 1 to 12. When set, the teardown comes that many hours
+ *   after the spin-up, and the two daily triggers do nothing
  */
 
 // Duplicates functions/api/_utils/url.js. The worker is deployed as a single
@@ -167,6 +169,29 @@ const TEARDOWN_OWED_KEY = 'teardown_owed_after_delay';
 // How often the Worker looks for a delay that has run out. Every 15 minutes:
 // a teardown that was delayed until 01:47 then runs at 02:00.
 const DEFAULT_DELAY_CHECK_CRON = '*/15 * * * *';
+
+// "Tear down N hours after the spin-up" (#144). The keys and the parser are
+// copies of functions/api/_utils/teardown-after-hours.js; change both together.
+const AFTER_HOURS_KEY = 'teardown_after_hours';
+const DUE_AT_KEY = 'teardown_due_at';
+// The due time the warning mail went out for.
+const WARNED_KEY = 'teardown_warned_for';
+const WARNING_MS = 15 * 60 * 1000;
+
+function parseAfterHours(value) {
+  const hours = Number(value);
+  return Number.isInteger(hours) && hours >= 1 && hours <= 12 ? hours : null;
+}
+
+/**
+ * Reads the setting and throws when D1 does not answer. getConfigValue would
+ * return its default, and the nightly trigger would then tear down a stack
+ * that is meant to run past the night.
+ */
+async function readAfterHours(db) {
+  const row = await db.prepare('SELECT value FROM config WHERE key = ?').bind(AFTER_HOURS_KEY).first();
+  return parseAfterHours(row?.value);
+}
 
 async function logToD1(db, level, message, metadata = null) {
   if (!db) return;
@@ -390,6 +415,72 @@ async function handleDelayCheck(env) {
   }
 }
 
+/**
+ * Tear the stack down once it has run for the configured hours.
+ *
+ * The hours count from the end of the last lifecycle run. That is the spin-up,
+ * or a teardown that failed: the next attempt then comes after the same hours
+ * instead of at every check.
+ *
+ * The teardown never comes without a warning. The first check within 15
+ * minutes of the due time sends the mail, and only a later check tears down.
+ * So a stack that is already over the time when someone picks a shorter one
+ * still gets one check interval.
+ */
+async function handleAfterHoursCheck(env, hours) {
+  const db = env.NEXUS_DB;
+  const config = await getConfig(db);
+  if (config.enabled !== 'true') {
+    await deleteConfigValue(db, DUE_AT_KEY);
+    return;
+  }
+
+  const storedDue = await getConfigValue(db, DUE_AT_KEY, null);
+  const { state, since } = await readInfra(env);
+  if (state === 'running') return;
+  if (state === 'unknown') {
+    console.warn('Teardown after hours: the infrastructure state could not be determined; retrying at the next check');
+    // Only worth a log row when it holds up a teardown.
+    if (storedDue && Date.now() >= Date.parse(storedDue)) {
+      await logToD1(db, 'warn', 'Teardown is due, but the infrastructure state could not be determined; retrying at the next check');
+    }
+    return;
+  }
+  const started = Date.parse(since);
+  if (state !== 'deployed' || !Number.isFinite(started)) {
+    if (storedDue) await deleteConfigValue(db, DUE_AT_KEY);
+    return;
+  }
+
+  const dueAt = new Date(started + hours * 60 * 60 * 1000).toISOString();
+  if (dueAt !== storedDue) await setConfigValue(db, DUE_AT_KEY, dueAt);
+
+  const delay = Date.parse(config.delayUntil || '');
+  const due = Math.max(Date.parse(dueAt), Number.isFinite(delay) ? delay : 0);
+  const now = Date.now();
+  if (now < due - WARNING_MS) return;
+
+  const warnedFor = new Date(due).toISOString();
+  if ((await getConfigValue(db, WARNED_KEY, null)) !== warnedFor) {
+    await logToD1(db, 'info', 'Sending teardown notification email', { afterHours: hours, due: warnedFor });
+    await sendNotification(env, {
+      ...config,
+      teardownTime: new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit', minute: '2-digit', timeZone: config.timezone,
+      }).format(new Date(Math.max(due, now + WARNING_MS))),
+    });
+    await setConfigValue(db, WARNED_KEY, warnedFor);
+    return;
+  }
+  if (now < due) return;
+
+  await logToD1(db, 'warn', `Stack has run for ${hours} hours, triggering teardown`, { since, due: warnedFor });
+  if (await triggerTeardown(env, config)) {
+    await deleteConfigValue(db, DUE_AT_KEY);
+    await deleteConfigValue(db, 'delay_until');
+  }
+}
+
 async function handleScheduledTeardown(event, env) {
   try {
     // Fail fast if critical bindings are missing
@@ -403,6 +494,16 @@ async function handleScheduledTeardown(event, env) {
       const msg = `Missing required environment variables: ${missing.join(', ')}`;
       console.error(msg);
       await logToD1(env.NEXUS_DB, 'error', msg, { missing });
+      return;
+    }
+
+    // With a duration set, the delay check does all the work and the two daily
+    // triggers have none.
+    const afterHours = await readAfterHours(env.NEXUS_DB);
+    if (afterHours) {
+      if (event.cron === (env.DELAY_CHECK_CRON || DEFAULT_DELAY_CHECK_CRON)) {
+        await handleAfterHoursCheck(env, afterHours);
+      }
       return;
     }
 
@@ -533,14 +634,21 @@ async function handleScheduledTeardown(event, env) {
 // How many pages of workflow runs checkInfraStatus reads before it gives up.
 const MAX_RUN_PAGES = 10;
 
+/** The infra state alone; see readInfra. */
+async function checkInfraStatus(env) {
+  return (await readInfra(env)).state;
+}
+
 /**
  * Check infrastructure status via the forge's Actions API.
- * Returns the infra state: 'deployed', 'torn-down', 'offline', 'running', or 'unknown'.
+ * Returns the state ('deployed', 'torn-down', 'offline', 'running', or
+ * 'unknown') and, unless it is 'running' or 'unknown', when the run that
+ * decided it ended.
  */
-async function checkInfraStatus(env) {
+async function readInfra(env) {
   if (!env.GITHUB_TOKEN || !env.GITHUB_OWNER || !env.GITHUB_REPO) {
     console.warn('Missing GitHub env vars for status check');
-    return 'unknown';
+    return { state: 'unknown' };
   }
 
   try {
@@ -581,12 +689,12 @@ async function checkInfraStatus(env) {
 
       if (!response.ok) {
         console.warn(`Workflow runs API returned ${response.status} on page ${page}, cannot determine infra state`);
-        return 'unknown';
+        return { state: 'unknown' };
       }
 
       const data = await response.json();
       if (!data.workflow_runs || !Array.isArray(data.workflow_runs)) {
-        return 'unknown';
+        return { state: 'unknown' };
       }
       const runs = isForgejo(env) ? data.workflow_runs.map(normalizeForgejoRun) : data.workflow_runs;
 
@@ -619,7 +727,7 @@ async function checkInfraStatus(env) {
     const runningWorkflow = allRuns.find(r => r.status !== 'completed');
 
     if (runningWorkflow) {
-      return 'running';
+      return { state: 'running' };
     }
 
     // Find the most recent completed workflow (any conclusion, not just success)
@@ -632,23 +740,24 @@ async function checkInfraStatus(env) {
       const lastPath = lastRun.path || '';
       const lastName = lastRun.name || '';
       const lastConclusion = lastRun.conclusion || '';
+      const since = lastRun.updated_at;
 
       if (matchesPath(lastPath, WORKFLOW_PATHS.initialSetup) || lastName.includes('Initial Setup') ||
           matchesPath(lastPath, WORKFLOW_PATHS.spinUp) || lastName.includes('Spin Up') || lastName.includes('Spin-Up')) {
-        return 'deployed';
+        return { state: 'deployed', since };
       } else if (matchesPath(lastPath, WORKFLOW_PATHS.teardown) || lastName.includes('Teardown')) {
         // If teardown failed, infra is likely still deployed
-        return lastConclusion === 'success' ? 'torn-down' : 'deployed';
+        return { state: lastConclusion === 'success' ? 'torn-down' : 'deployed', since };
       } else if (matchesPath(lastPath, WORKFLOW_PATHS.destroy) || lastName.includes('Destroy')) {
         // If destroy failed, infra is at least torn down but not fully offline
-        return lastConclusion === 'success' ? 'offline' : 'torn-down';
+        return { state: lastConclusion === 'success' ? 'offline' : 'torn-down', since };
       }
     }
 
-    return 'unknown';
+    return { state: 'unknown' };
   } catch (error) {
     console.warn('Failed to check infra status:', error.message);
-    return 'unknown';
+    return { state: 'unknown' };
   }
 }
 

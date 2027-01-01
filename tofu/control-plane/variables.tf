@@ -161,7 +161,7 @@ variable "teardown_cron" {
 }
 
 variable "delay_check_cron" {
-  description = "Cron schedule on which the Worker checks for a teardown delay that has ended and runs the postponed teardown. Default: every 15 minutes."
+  description = "Cron schedule on which the Worker checks for a teardown delay that has ended, or for a stack that has run for its chosen hours, and tears it down. Default: every 15 minutes."
   type        = string
   default     = "*/15 * * * *"
 
