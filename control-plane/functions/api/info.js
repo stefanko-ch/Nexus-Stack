@@ -8,6 +8,13 @@
 import { listWorkflowRunsUntil } from './_utils/forge.js';
 import { SPINUP_WORKFLOW, TEARDOWN_WORKFLOW } from './_utils/workflow-selection.js';
 import { timeInTimezoneToUTC } from './_utils/timezone.js';
+import {
+  AFTER_HOURS_KEY,
+  DUE_AT_KEY,
+  nextTeardownAfterHours,
+  parseAfterHours,
+  timeRemainingUntil,
+} from './_utils/teardown-after-hours.js';
 import { requireViewer } from './_utils/require-viewer.js';
 
 // D1 Helper Functions
@@ -123,8 +130,17 @@ export async function onRequestGet(context) {
         delayUntil,
       };
 
+      const teardownAfterHours = parseAfterHours(await getConfig(env.NEXUS_DB, AFTER_HOURS_KEY, null));
+      info.scheduledTeardown.teardownAfterHours = teardownAfterHours;
+
       // Calculate next teardown time
-      if (enabled === 'true') {
+      if (enabled === 'true' && teardownAfterHours) {
+        const dueAt = await getConfig(env.NEXUS_DB, DUE_AT_KEY, null);
+        const next = nextTeardownAfterHours(dueAt, delayUntil);
+        info.scheduledTeardown.nextTeardown = next ? next.toISOString() : null;
+        info.scheduledTeardown.delayed = next !== null && next > new Date(dueAt);
+        info.scheduledTeardown.timeRemaining = next ? timeRemainingUntil(next) : null;
+      } else if (enabled === 'true') {
         // Validate teardownTime format
         const timeFormatRegex = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
         if (!timeFormatRegex.test(teardownTime)) {

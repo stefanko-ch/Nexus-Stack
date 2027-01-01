@@ -26,6 +26,7 @@ The repository variable is the only switch. `setup-control-plane.yaml` writes th
 - Users can see if auto-shutdown is enabled
 - Users can delay teardown (within the daily limit, see below)
 - Users cannot disable auto-shutdown entirely
+- The administrator of a stack can replace the daily time by a duration of up to 12 hours after each spin-up ([how it works](../user-guides/settings.md#teardown-some-hours-after-the-spin-up))
 
 **Permissive behavior** (`true`):
 - Users have full control over auto-shutdown

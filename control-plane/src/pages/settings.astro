@@ -53,10 +53,20 @@ import { seedGroups } from '../lib/workspace-seeds';
     <h2>Scheduled Teardown</h2>
     <div class="setting-row">
       <div>
-        <div class="setting-label">Automatic Daily Teardown</div>
+        <div class="setting-label">Automatic Teardown</div>
         <div class="setting-info" id="scheduled-info">Loading...</div>
       </div>
       <div class="toggle-switch" id="toggle-scheduled-teardown"></div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label" id="teardown-when-label">When</div>
+      <select id="teardown-when" class="teardown-when" aria-labelledby="teardown-when-label" disabled>
+        <option value="">Every day at a fixed time</option>
+        <option value="3">3 hours after each spin-up</option>
+        <option value="5">5 hours after each spin-up</option>
+        <option value="8">8 hours after each spin-up</option>
+        <option value="12">12 hours after each spin-up</option>
+      </select>
     </div>
     <button class="btn-warning" id="btn-delay-teardown" disabled style="margin-top: 0.8rem;">Delay Teardown</button>
   </div>
@@ -70,7 +80,7 @@ import { seedGroups } from '../lib/workspace-seeds';
     <div class="setting-row">
       <div>
         <div class="setting-label">Shutdown Warning Email</div>
-        <div class="setting-info">Sends an email before the scheduled daily teardown</div>
+        <div class="setting-info">Sends an email before an automatic teardown</div>
       </div>
       <div class="toggle-switch" id="toggle-notify-shutdown"></div>
     </div>
@@ -231,6 +241,8 @@ import { seedGroups } from '../lib/workspace-seeds';
     font-size: 0.8rem;
   }
 
+  .teardown-when { width: auto; min-width: 0; margin: 0 0 0 1rem; }
+
   :global(.history-item .name) { color: var(--text-secondary); }
   :global(.history-item .status) { font-weight: 700; }
   :global(.history-item .status.success) { color: var(--status-ok); }
@@ -320,12 +332,25 @@ import { seedGroups } from '../lib/workspace-seeds';
         ? '<br><span style="color: var(--text-muted); font-size: 0.85em;">' + extensionsRemaining + ' of ' + maxExtensions + ' daily extensions remaining</span>'
         : '';
 
+      const afterHours = config.teardownAfterHours || null;
+      const when = document.getElementById('teardown-when');
+      if (afterHours && !when.querySelector('option[value="' + afterHours + '"]')) {
+        // Set through the API to hours this list does not offer.
+        when.add(new Option(afterHours + (afterHours === 1 ? ' hour' : ' hours') + ' after each spin-up', String(afterHours)));
+      }
+      when.value = afterHours ? String(afterHours) : '';
+      when.disabled = !config.enabled;
+      when.onchange = function() { saveTeardownWhen(when.value === '' ? null : Number(when.value)); };
+
       if (config.enabled) {
         toggle.classList.add('active');
         const now = new Date();
         const delayUntil = config.delayUntil ? new Date(config.delayUntil) : null;
 
-        if (delayUntil && delayUntil > now) {
+        // With a duration, a delay that ends before the due time moves nothing.
+        const delayCounts = !afterHours || !config.nextTeardown || delayUntil >= new Date(config.nextTeardown);
+
+        if (delayUntil && delayUntil > now && delayCounts) {
           // Whole minutes first, then split: rounding hours and minutes
           // separately showed 3h 59m as "4h 59m", and 4h 0m as "4h 60m".
           const totalMinutes = Math.ceil((delayUntil - now) / 60000);
@@ -338,7 +363,12 @@ import { seedGroups } from '../lib/workspace-seeds';
           let timeText = tr.hours > 0 ? tr.hours + 'h ' + tr.minutes + 'm' : tr.minutes + 'm';
           const next = config.nextTeardown ? esc(new Date(config.nextTeardown).toLocaleString('de-CH')) : '';
           info.innerHTML = 'Enabled - Next: ' + next + '<br><span style="color: var(--warning);">(' + timeText + ' remaining)</span>' + counterText;
-          delayBtn.disabled = limitReached;
+          // A delay counts from the click. With a duration it is often shorter
+          // than the time left, and would use up an extension for nothing.
+          delayBtn.disabled = limitReached || (afterHours !== null && tr.totalMinutes >= maxDelayHours * 60);
+        } else if (afterHours) {
+          info.textContent = 'Enabled - ' + afterHours + (afterHours === 1 ? ' hour' : ' hours') + ' after each spin-up. The exact time appears here within about 15 minutes of a spin-up or a change.';
+          delayBtn.disabled = true;
         } else {
           info.innerHTML = 'Enabled - Daily at ' + esc(config.teardownTime || '22:00') + ' ' + esc(config.timezone || 'UTC') + counterText;
           delayBtn.disabled = limitReached;
@@ -376,6 +406,32 @@ import { seedGroups } from '../lib/workspace-seeds';
     } catch {
       showToast('Failed to update scheduled teardown', 'error');
     }
+  }
+
+  async function saveTeardownWhen(teardownAfterHours) {
+    // One save at a time, or an earlier choice could be written last. The
+    // reload below switches the list on again.
+    const when = document.getElementById('teardown-when');
+    when.disabled = true;
+    try {
+      const response = await fetch(API_URL + '/api/scheduled-teardown', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teardownAfterHours }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        showToast(teardownAfterHours ? 'Teardown ' + teardownAfterHours + ' hours after each spin-up' : 'Teardown every day at the fixed time');
+      } else {
+        showToast(data.error || 'Failed to update', 'error');
+      }
+    } catch {
+      showToast('Failed to update scheduled teardown', 'error');
+    }
+    // Also after a refusal: the list must show what is stored.
+    await loadScheduledTeardownConfig();
+    // The reload may have failed too; the list must not stay locked then.
+    if (document.getElementById('toggle-scheduled-teardown').classList.contains('active')) when.disabled = false;
   }
 
   async function delayTeardown() {

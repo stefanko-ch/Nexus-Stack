@@ -12,6 +12,15 @@ import { requireAdmin } from './_utils/require-admin.js';
 import { requireViewer } from './_utils/require-viewer.js';
 import { requireSameOrigin } from './_utils/require-same-origin.js';
 import { timeInTimezoneToUTC } from './_utils/timezone.js';
+import {
+  AFTER_HOURS_KEY,
+  DUE_AT_KEY,
+  MAX_AFTER_HOURS,
+  WARNED_KEY,
+  nextTeardownAfterHours,
+  parseAfterHours,
+  timeRemainingUntil,
+} from './_utils/teardown-after-hours.js';
 
 // D1 Helper Functions
 async function getConfig(db, key, defaultValue = null) {
@@ -23,12 +32,16 @@ async function getConfig(db, key, defaultValue = null) {
   }
 }
 
+const setStatement = (db, key, value) =>
+  db.prepare('INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime("now"))').bind(key, value);
+const deleteStatement = (db, key) => db.prepare('DELETE FROM config WHERE key = ?').bind(key);
+
 async function setConfig(db, key, value) {
-  await db.prepare('INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime("now"))').bind(key, value).run();
+  await setStatement(db, key, value).run();
 }
 
 async function deleteConfig(db, key) {
-  await db.prepare('DELETE FROM config WHERE key = ?').bind(key).run();
+  await deleteStatement(db, key).run();
 }
 
 // Returns YYYY-MM-DD in UTC for use as a daily counter key
@@ -127,11 +140,18 @@ export async function onRequestGet(context) {
     const teardownTime = await getConfig(env.NEXUS_DB, 'teardown_time', '22:00');
     const notificationTime = await getConfig(env.NEXUS_DB, 'notification_time', '21:45');
     const delayUntil = await getConfig(env.NEXUS_DB, 'delay_until', null);
+    const teardownAfterHours = parseAfterHours(await getConfig(env.NEXUS_DB, AFTER_HOURS_KEY, null));
 
     // Calculate next teardown time
     let nextTeardown = null;
     let timeRemaining = null;
-    if (enabled === 'true') {
+    if (enabled === 'true' && teardownAfterHours) {
+      const next = nextTeardownAfterHours(await getConfig(env.NEXUS_DB, DUE_AT_KEY, null), delayUntil);
+      if (next) {
+        nextTeardown = next.toISOString();
+        timeRemaining = timeRemainingUntil(next);
+      }
+    } else if (enabled === 'true') {
       // Validate teardownTime format
       const timeFormatRegex = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
       if (!timeFormatRegex.test(teardownTime)) {
@@ -182,6 +202,7 @@ export async function onRequestGet(context) {
         timezone,
         teardownTime,
         notificationTime,
+        teardownAfterHours,
         delayUntil,
         nextTeardown,
         timeRemaining,
@@ -230,7 +251,7 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const { enabled, timezone, teardownTime, notificationTime, delayHours } = body;
+    const { enabled, timezone, teardownTime, notificationTime, delayHours, teardownAfterHours } = body;
 
     // Validate input
     if (enabled !== undefined && enabled !== true && enabled !== false) {
@@ -269,6 +290,18 @@ export async function onRequestPost(context) {
       return new Response(JSON.stringify({
         success: false,
         error: 'notificationTime must be in HH:MM format (e.g., "21:45")',
+      }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // null goes back to the fixed daily time.
+    if (teardownAfterHours !== undefined && teardownAfterHours !== null
+        && (typeof teardownAfterHours !== 'number' || parseAfterHours(teardownAfterHours) === null)) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: `teardownAfterHours must be a whole number from 1 to ${MAX_AFTER_HOURS}, or null for the fixed daily time`,
       }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
@@ -330,6 +363,8 @@ export async function onRequestPost(context) {
       // Clear delay when disabling
       if (!enabled) {
         await deleteConfig(env.NEXUS_DB, 'delay_until');
+        // Switched on again later, the stack gets a new warning first.
+        await deleteConfig(env.NEXUS_DB, WARNED_KEY);
       }
     }
     if (timezone) {
@@ -342,8 +377,26 @@ export async function onRequestPost(context) {
       await setConfig(env.NEXUS_DB, 'notification_time', notificationTime);
     }
 
+    if (teardownAfterHours !== undefined) {
+      const db = env.NEXUS_DB;
+      // One batch, which D1 runs as a transaction: no new schedule next to
+      // leftovers of the old one.
+      await db.batch([
+        ...(teardownAfterHours === null
+          ? [deleteStatement(db, AFTER_HOURS_KEY)]
+          : [
+            setStatement(db, AFTER_HOURS_KEY, String(teardownAfterHours)),
+            // A nightly teardown still owed belongs to the schedule just left.
+            deleteStatement(db, 'teardown_owed_after_delay'),
+          ]),
+        // Worked out from the old hours; the Worker's next check writes them anew.
+        deleteStatement(db, DUE_AT_KEY),
+        deleteStatement(db, WARNED_KEY),
+      ]);
+    }
+
     // Log config changes (exclude delay-only requests, those are logged by logExtension)
-    if (enabled !== undefined || timezone || teardownTime || notificationTime) {
+    if (enabled !== undefined || timezone || teardownTime || notificationTime || teardownAfterHours !== undefined) {
       await logApiCall(env.NEXUS_DB, '/api/scheduled-teardown', 'POST', {
         action: 'update_teardown_config',
         user: userEmail,
@@ -351,6 +404,7 @@ export async function onRequestPost(context) {
         ...(timezone && { timezone }),
         ...(teardownTime && { teardownTime }),
         ...(notificationTime && { notificationTime }),
+        ...(teardownAfterHours !== undefined && { teardownAfterHours }),
       });
     }
 
@@ -370,6 +424,7 @@ export async function onRequestPost(context) {
         timezone: updatedTimezone,
         teardownTime: updatedTeardownTime,
         notificationTime: updatedNotificationTime,
+        teardownAfterHours: parseAfterHours(await getConfig(env.NEXUS_DB, AFTER_HOURS_KEY, null)),
         delayUntil: updatedDelayUntil,
         allowDisable: env.ALLOW_DISABLE_AUTO_SHUTDOWN === 'true',
         extensionsUsed: updatedExtensionsUsed,

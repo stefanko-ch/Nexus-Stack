@@ -178,10 +178,11 @@ so a teardown leaves these in place.
 
 ## Scheduled teardown
 
-A Cloudflare Worker runs daily and tears the deployment down if scheduled teardown
-is enabled — the mechanism behind the "only pay for the hours you use" property. An
-administrator policy can prevent the users of a deployment from switching it off,
-which matters when the person paying the bill is not the person using the stack.
+A Cloudflare Worker tears the deployment down if scheduled teardown is enabled,
+every day at a fixed time or a chosen number of hours after the spin-up — the
+mechanism behind the "only pay for the hours you use" property. An administrator
+policy can prevent the users of a deployment from switching it off, which matters
+when the person paying the bill is not the person using the stack.
 
 Spin-up stays manual: the deployment comes back when somebody asks for it, not on a
 timer.
