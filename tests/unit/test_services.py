@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -24,6 +25,7 @@ import yaml
 from nexus_deploy.config import NexusConfig
 from nexus_deploy.infisical import BootstrapEnv
 from nexus_deploy.services import (
+    _UPTIME_KUMA_SETUP_JS,
     HookResult,
     SetupResult,
     _filestash_has_external,
@@ -71,9 +73,8 @@ def _make_config(**overrides: Any) -> NexusConfig:
     hook that consumes them: REST hooks (Portainer, n8n, Metabase,
     LakeFS, OpenMetadata), docker-exec hooks (RedPanda, Superset),
     Filestash, plus Wiki.js / Dify / Windmill / SFTPGo (with R2 vfs).
-    Uptime Kuma + Garage don't need credentials in this fixture
-    (Uptime Kuma is warn-only; Garage's admin token comes via .env,
-    not via the rendered hook)."""
+    Garage doesn't need credentials in this fixture (its admin token
+    comes via .env, not via the rendered hook)."""
     defaults: dict[str, Any] = {
         "admin_username": "admin",
         "portainer_admin_password": "p-pass",
@@ -90,6 +91,7 @@ def _make_config(**overrides: Any) -> NexusConfig:
         "superset_admin_password": "su-pass",
         "hedgedoc_admin_password": "hd-admin-pass",
         # additional admin-setup hooks
+        "kuma_admin_password": "kuma-pass",
         "wikijs_admin_password": "wiki-pass",
         "dify_admin_password": "dify-pass",
         "windmill_admin_password": "wm-admin-pass",
@@ -671,12 +673,124 @@ def test_render_hedgedoc_hook_email_via_dash_e_not_argv() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_render_uptime_kuma_hook_always_skipped() -> None:
-    """Uptime Kuma is a manual-setup placeholder per issue #145."""
-    script = render_uptime_kuma_hook(_make_config(), _make_env())
-    assert "uptime_kuma_hook()" in script
-    assert "RESULT hook=uptime-kuma status=skipped-not-ready" in script
-    assert "issue #145" in script
+# Two running containers as `docker inspect` lists them: one that publishes a
+# TCP and a UDP port and exposes a third, one that publishes nothing.
+_KUMA_INSPECT = json.dumps(
+    [
+        {
+            "Name": "/web",
+            "NetworkSettings": {
+                "Ports": {
+                    "9000/tcp": [{"HostIp": "::", "HostPort": "9002"}],
+                    "53/udp": [{"HostIp": "::", "HostPort": "53"}],
+                    "9001/tcp": None,
+                }
+            },
+        },
+        {"Name": "/web-db", "NetworkSettings": {"Ports": {}}},
+    ]
+)
+
+
+def _run_kuma_hook(
+    tmp_path: Path, answer: str, *, inspect: str = _KUMA_INSPECT, http: str = "200"
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run the rendered hook with docker and curl replaced; jq is the real one."""
+    received = tmp_path / "stdin.json"
+    (tmp_path / "inspect.json").write_text(inspect)
+    (tmp_path / "answer").write_text(answer)
+    stubs = {
+        "docker": f"""#!/bin/bash
+case "$1" in
+    ps) echo "$@" > {tmp_path}/ps-args; echo c1 ;;
+    inspect) cat {tmp_path}/inspect.json ;;
+    exec) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer ;;
+esac
+""",
+        "curl": f"#!/bin/bash\nprintf {http}\n",
+    }
+    for name, body in stubs.items():
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    script = render_uptime_kuma_hook(
+        _make_config(admin_username="o'brien", kuma_admin_password="kuma-pass"), _make_env()
+    )
+    done = subprocess.run(
+        ["bash", "-c", script.replace("-lt 120", "-lt 1")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+    )
+    return done, received
+
+
+_needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not installed")
+
+
+@_needs_jq
+def test_uptime_kuma_hook_sends_the_account_and_the_published_tcp_ports(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 1\n")
+    assert "RESULT hook=uptime-kuma status=configured" in done.stdout
+    assert "1 monitors added" in done.stdout
+    assert json.loads(received.read_text()) == {
+        "username": "o'brien",
+        "password": "kuma-pass",
+        "targets": [{"host": "web", "port": 9000}],
+    }
+    assert "network=app-network" in (tmp_path / "ps-args").read_text()
+    assert "kuma-pass" not in (tmp_path / "exec-args").read_text()
+    assert "kuma-pass" not in done.stdout + done.stderr
+
+
+@_needs_jq
+@pytest.mark.parametrize(
+    ("answer", "status", "said"),
+    [
+        ("exists 2", "already-configured", "2 monitors added"),
+        ("foreign 0", "already-configured", "admin login was changed"),
+        ("monitor-refused", "failed", "setup failed: monitor-refused"),
+        ("", "failed", "setup failed: (no output)"),
+    ],
+)
+def test_uptime_kuma_hook_reports_what_the_container_answered(
+    tmp_path: Path, answer: str, status: str, said: str
+) -> None:
+    done, _ = _run_kuma_hook(tmp_path, answer)
+    assert f"RESULT hook=uptime-kuma status={status}\n" in done.stdout
+    assert said in done.stdout + done.stderr
+
+
+@_needs_jq
+def test_uptime_kuma_hook_stops_when_it_cannot_list_the_services(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 0", inspect="not json")
+    assert "RESULT hook=uptime-kuma status=failed" in done.stdout
+    assert not received.exists()
+
+
+def test_uptime_kuma_hook_waits_for_the_server(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 0", http="000")
+    assert "RESULT hook=uptime-kuma status=skipped-not-ready" in done.stdout
+    assert not received.exists()
+
+
+def test_uptime_kuma_hook_without_a_password_is_skipped() -> None:
+    script = render_uptime_kuma_hook(_make_config(kuma_admin_password=""), _make_env())
+    assert script == 'echo "RESULT hook=uptime-kuma status=skipped-not-ready"\n'
+
+
+def test_uptime_kuma_setup_script_survives_its_shell_quoting() -> None:
+    """It is passed as one single-quoted argument."""
+    assert "'" not in _UPTIME_KUMA_SETUP_JS
+
+
+def test_uptime_kuma_starts_without_asking_for_a_database() -> None:
+    """Without it, version 2 serves no Socket.io and the setup cannot run (#145)."""
+    compose = yaml.safe_load(
+        (Path(__file__).parents[2] / "stacks/uptime-kuma/docker-compose.yml").read_text()
+    )
+    environment = compose["services"]["uptime-kuma"]["environment"]
+    assert environment["UPTIME_KUMA_DB_TYPE"] == "sqlite"
 
 
 def test_render_garage_hook_basic() -> None:

@@ -1104,24 +1104,111 @@ hedgedoc_hook
 # ---------------------------------------------------------------------------
 
 
-def render_uptime_kuma_hook(config: NexusConfig, env: BootstrapEnv) -> str:
-    """Uptime Kuma: manual-setup placeholder (issue #145).
+# Runs inside the uptime-kuma container, which ships socket.io-client; Uptime
+# Kuma has no other API for its first account or its monitors. Reads one JSON
+# document from stdin and prints one word, plus the number of monitors added.
+# No single quotes in here: it is passed as one single-quoted shell argument.
+_UPTIME_KUMA_SETUP_JS = r"""
+const { io } = require("socket.io-client");
+const input = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const done = (word, code) => { console.log(word); process.exit(code); };
+setTimeout(() => done("timeout", 1), 90000);
+const socket = io("http://localhost:3001", { reconnection: false });
+const ask = (event, ...args) => new Promise((resolve) => socket.emit(event, ...args, resolve));
+const monitors = new Promise((resolve) => socket.once("monitorList", resolve));
+socket.on("connect_error", () => done("unreachable", 1));
+socket.on("connect", async () => {
+  const fresh = await ask("needSetup");
+  if (fresh) {
+    const setup = await ask("setup", input.username, input.password);
+    if (!setup.ok) done("setup-refused", 1);
+  }
+  const login = await ask("login", { username: input.username, password: input.password, token: "" });
+  // Someone changed the password or switched two-factor login on. Theirs now.
+  if (!login.ok) done(fresh ? "login-refused" : "foreign 0", fresh ? 1 : 0);
+  const known = new Set(Object.values(await monitors).map((m) => m.name));
+  let added = 0;
+  for (const target of input.targets) {
+    const name = target.host + ":" + target.port;
+    if (known.has(name)) continue;
+    const result = await ask("add", {
+      type: "port", name, hostname: target.host, port: target.port,
+      interval: 60, retryInterval: 60, maxretries: 2, resendInterval: 0, timeout: 48,
+      accepted_statuscodes: ["200-299"], notificationIDList: {}, conditions: [],
+      kafkaProducerBrokers: [], kafkaProducerSaslOptions: { mechanism: "None" }, rabbitmqNodes: [],
+    });
+    if (!result.ok) done("monitor-refused", 1);
+    added += 1;
+  }
+  done((fresh ? "created " : "exists ") + added, 0);
+});
+"""
 
-    The Socket.io-based admin bootstrap fails from inside the
-    container — see issue #145. Until that's fixed, this hook emits
-    a stderr warning pointing operators at Infisical for credentials
-    and reports ``skipped-not-ready``. Registering the hook
-    explicitly gives operators a hook line in the workflow log and
-    makes it trivial to swap in the real auto-setup the moment
-    Socket.io / container networking constraints are resolved.
+
+def render_uptime_kuma_hook(config: NexusConfig, env: BootstrapEnv) -> str:
+    """Uptime Kuma: create the admin account and one monitor per service port.
+
+    Uptime Kuma 2 asks for a database on its first start and serves no
+    Socket.io until it has one, which is why this setup used to fail (#145).
+    ``UPTIME_KUMA_DB_TYPE`` in the compose file answers that question.
+
+    The monitors are TCP checks on every port that a running container on
+    ``app-network`` publishes, by container name. They need neither the Docker
+    socket nor a way to the host. A monitor is known by its name, so a second
+    run adds only what is missing.
+
+    An account that no longer accepts the generated password is left alone and
+    reported as ``already-configured``.
+
+    Username, password and targets travel over stdin. Only the script's own
+    words are printed, never an answer of the server.
     """
-    del config, env  # signature uniform across hooks
-    return """
-uptime_kuma_hook() {
-    echo "  ⚠ Uptime Kuma requires manual setup on first login (issue #145)" >&2
-    echo "    Credentials available in Infisical" >&2
-    echo "RESULT hook=uptime-kuma status=skipped-not-ready"
-}
+    del env  # signature uniform across hooks
+    username = config.admin_username or DEFAULT_ADMIN_USERNAME
+    password = config.kuma_admin_password or ""
+    if not password:
+        return 'echo "RESULT hook=uptime-kuma status=skipped-not-ready"\n'
+    wait = _render_wait_healthy(
+        name="uptime-kuma",
+        url="http://localhost:3001/api/entry-page",
+        timeout_seconds=120,
+    )
+    return f"""
+uptime_kuma_hook() {{
+    {wait}
+    TARGETS=$(docker ps -q --filter network=app-network | xargs docker inspect 2>/dev/null | jq -c '
+        [ .[] | (.Name | ltrimstr("/")) as $host
+          | (.NetworkSettings.Ports // {{}}) | to_entries[]
+          | select(.value != null and (.key | endswith("/tcp")))
+          | {{host: $host, port: (.key | split("/")[0] | tonumber)}} ]
+        | sort_by(.host, .port)' 2>/dev/null)
+    if [ -z "$TARGETS" ]; then
+        echo "  ⚠ uptime-kuma: could not list the running services" >&2
+        echo "RESULT hook=uptime-kuma status=failed"
+        return 0
+    fi
+    ANSWER=$(NEXUS_U={shlex.quote(username)} NEXUS_P={shlex.quote(password)} NEXUS_T="$TARGETS" jq -n \\
+            '{{username: env.NEXUS_U, password: env.NEXUS_P, targets: (env.NEXUS_T | fromjson)}}' \\
+        | docker exec -i -w /app uptime-kuma node -e '{_UPTIME_KUMA_SETUP_JS}' 2>/dev/null)
+    case "$ANSWER" in
+        "created "*)
+            echo "  ✓ uptime-kuma: admin account created, ${{ANSWER#* }} monitors added"
+            echo "RESULT hook=uptime-kuma status=configured"
+            ;;
+        "exists "*)
+            echo "  ✓ uptime-kuma: ${{ANSWER#* }} monitors added"
+            echo "RESULT hook=uptime-kuma status=already-configured"
+            ;;
+        "foreign "*)
+            echo "  ⚠ uptime-kuma: the admin login was changed — monitors not updated" >&2
+            echo "RESULT hook=uptime-kuma status=already-configured"
+            ;;
+        *)
+            echo "  ⚠ uptime-kuma setup failed: ${{ANSWER:-(no output)}}" >&2
+            echo "RESULT hook=uptime-kuma status=failed"
+            ;;
+    esac
+}}
 uptime_kuma_hook
 """
 
