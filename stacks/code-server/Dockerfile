@@ -53,7 +53,8 @@ RUN ARCH="$(uname -m)" && \
 # The release archive rather than Databricks' install.sh, which takes no
 # checksum. The two sums are the `linux_amd64.tar.gz` and
 # `linux_arm64.tar.gz` lines of the release's SHA256SUMS file; change them
-# together with the version.
+# together with the version. A transfer that stalls for a minute is given up
+# and tried again, so that it cannot block the build.
 #
 # No credentials here. A user signs in from the terminal, and the login
 # lands in the persistent home.
@@ -68,7 +69,8 @@ RUN ARCH="$(uname -m)" && \
         CLI_SHA256=a98646b8eabb6f1829360d5843100a85c7e54a68337b9da84f2dc3732ee92f2a ;; \
       *) echo "Unsupported arch $ARCH for the Databricks CLI" && exit 1 ;; \
     esac && \
-    curl -fsSL "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_${CLI_ARCH}.tar.gz" -o /tmp/databricks.tar.gz && \
+    curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --retry 3 \
+      "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_${CLI_ARCH}.tar.gz" -o /tmp/databricks.tar.gz && \
     echo "${CLI_SHA256}  /tmp/databricks.tar.gz" | sha256sum -c - && \
     tar -xzf /tmp/databricks.tar.gz -C /usr/local/bin --no-same-owner databricks && \
     rm /tmp/databricks.tar.gz && \
