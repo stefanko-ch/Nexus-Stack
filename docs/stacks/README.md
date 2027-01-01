@@ -89,6 +89,7 @@ Two stateful stacks do still follow a rolling tag — `pg_ducklake` (`18-main`) 
 | Filestash | `machines/filestash` | `@sha256:68171bf3…` | Digest ⁵ |
 | Flink JobManager | `flink` (custom build) | `1.20.1` | Exact ³ |
 | Flink TaskManager | `flink` (custom build) | `1.20.1` | Exact ³ |
+| Flink SQL Gateway | `flink` (custom build) | `1.20.1` | Exact ³ |
 | Forgejo | `codeberg.org/forgejo/forgejo` | `15.0.7` | Exact ¹ |
 | PostgreSQL (Forgejo DB) | `postgres` | `17.11-alpine` | Exact ⁷ |
 | Forgejo Runner | `data.forgejo.org/forgejo/runner` | `13.0.0` | Exact ¹ |
