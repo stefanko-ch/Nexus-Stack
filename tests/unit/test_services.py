@@ -12,6 +12,8 @@ import json
 import os
 import re
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -24,6 +26,7 @@ import yaml
 from nexus_deploy.config import NexusConfig
 from nexus_deploy.infisical import BootstrapEnv
 from nexus_deploy.services import (
+    _UPTIME_KUMA_SETUP_JS,
     HookResult,
     SetupResult,
     _filestash_has_external,
@@ -71,9 +74,8 @@ def _make_config(**overrides: Any) -> NexusConfig:
     hook that consumes them: REST hooks (Portainer, n8n, Metabase,
     LakeFS, OpenMetadata), docker-exec hooks (RedPanda, Superset),
     Filestash, plus Wiki.js / Dify / Windmill / SFTPGo (with R2 vfs).
-    Uptime Kuma + Garage don't need credentials in this fixture
-    (Uptime Kuma is warn-only; Garage's admin token comes via .env,
-    not via the rendered hook)."""
+    Garage doesn't need credentials in this fixture (its admin token
+    comes via .env, not via the rendered hook)."""
     defaults: dict[str, Any] = {
         "admin_username": "admin",
         "portainer_admin_password": "p-pass",
@@ -90,6 +92,7 @@ def _make_config(**overrides: Any) -> NexusConfig:
         "superset_admin_password": "su-pass",
         "hedgedoc_admin_password": "hd-admin-pass",
         # additional admin-setup hooks
+        "kuma_admin_password": "kuma-pass",
         "wikijs_admin_password": "wiki-pass",
         "dify_admin_password": "dify-pass",
         "windmill_admin_password": "wm-admin-pass",
@@ -671,12 +674,237 @@ def test_render_hedgedoc_hook_email_via_dash_e_not_argv() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_render_uptime_kuma_hook_always_skipped() -> None:
-    """Uptime Kuma is a manual-setup placeholder per issue #145."""
-    script = render_uptime_kuma_hook(_make_config(), _make_env())
-    assert "uptime_kuma_hook()" in script
-    assert "RESULT hook=uptime-kuma status=skipped-not-ready" in script
-    assert "issue #145" in script
+# Running containers as `docker inspect` lists them. The stack "web" publishes a
+# TCP and a UDP port; it also declares a port, and so does its database. The
+# stack "db" publishes nothing.
+_KUMA_INSPECT = json.dumps(
+    [
+        {
+            "Name": "/web",
+            "Config": {"Labels": {"com.docker.compose.project": "web"}},
+            "NetworkSettings": {
+                "Ports": {
+                    "9000/tcp": [{"HostIp": "::", "HostPort": "9002"}],
+                    "53/udp": [{"HostIp": "::", "HostPort": "53"}],
+                    "9001/tcp": None,
+                }
+            },
+        },
+        {
+            "Name": "/web-db",
+            "Config": {"Labels": {"com.docker.compose.project": "web"}},
+            "NetworkSettings": {"Ports": {"5432/tcp": None}},
+        },
+        {
+            "Name": "/postgres",
+            "Config": {"Labels": {"com.docker.compose.project": "db"}},
+            "NetworkSettings": {"Ports": {"5432/tcp": None, "99/udp": None}},
+        },
+        {"Name": "/cli", "Config": {"Labels": {}}, "NetworkSettings": {"Ports": {}}},
+    ]
+)
+
+
+def _run_kuma_hook(
+    tmp_path: Path, answer: str, *, inspect: str = _KUMA_INSPECT, http: str = "200"
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run the rendered hook with docker and curl replaced; jq is the real one.
+
+    As the real script does, the container exits non-zero on a failure. The
+    shell options are those of ``render_remote_script``.
+    """
+    received = tmp_path / "stdin.json"
+    (tmp_path / "inspect.json").write_text(inspect)
+    (tmp_path / "answer").write_text(answer)
+    stubs = {
+        "docker": f"""#!/bin/bash
+case "$*" in
+    "ps -q --filter network=app-network") echo c1; echo c2 ;;
+    "inspect c1 c2") cat {tmp_path}/inspect.json ;;
+    "exec "*) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer
+          grep -q '^[a-z]* [0-9]' {tmp_path}/answer ;;
+esac
+""",
+        "curl": f"#!/bin/bash\nprintf {http}\n",
+    }
+    for name, body in stubs.items():
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    script = render_uptime_kuma_hook(
+        _make_config(admin_username="o'brien", kuma_admin_password="kuma-pass"), _make_env()
+    )
+    done = subprocess.run(
+        ["bash", "-c", "set -u\n" + script.replace("-lt 120", "-lt 1")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+    )
+    return done, received
+
+
+_needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not installed")
+
+
+@_needs_jq
+def test_uptime_kuma_hook_sends_the_account_and_the_ports_to_watch(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 1\n")
+    assert "RESULT hook=uptime-kuma status=configured" in done.stdout
+    assert "1 monitors added" in done.stdout
+    assert json.loads(received.read_text()) == {
+        "username": "o'brien",
+        "password": "kuma-pass",
+        "targets": [
+            {"host": "postgres", "port": 5432, "probe": True},
+            {"host": "web", "port": 9000, "probe": False},
+        ],
+    }
+    assert "kuma-pass" not in (tmp_path / "exec-args").read_text()
+    assert "kuma-pass" not in done.stdout + done.stderr
+
+
+@_needs_jq
+@pytest.mark.parametrize(
+    ("answer", "status", "said"),
+    [
+        ("exists 2", "already-configured", "2 monitors added"),
+        ("foreign 0", "already-configured", "admin login was changed"),
+        ("monitor-refused", "failed", "setup failed: monitor-refused"),
+        ("", "failed", "setup failed: (no output)"),
+    ],
+)
+def test_uptime_kuma_hook_reports_what_the_container_answered(
+    tmp_path: Path, answer: str, status: str, said: str
+) -> None:
+    done, _ = _run_kuma_hook(tmp_path, answer)
+    assert f"RESULT hook=uptime-kuma status={status}\n" in done.stdout
+    assert said in done.stdout + done.stderr
+
+
+@_needs_jq
+def test_uptime_kuma_hook_stops_when_it_cannot_list_the_services(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 0", inspect="not json")
+    assert "RESULT hook=uptime-kuma status=failed" in done.stdout
+    assert not received.exists()
+
+
+def test_uptime_kuma_hook_waits_for_the_server(tmp_path: Path) -> None:
+    done, received = _run_kuma_hook(tmp_path, "created 0", http="000")
+    assert "RESULT hook=uptime-kuma status=skipped-not-ready" in done.stdout
+    assert not received.exists()
+
+
+def test_uptime_kuma_hook_without_a_password_is_skipped() -> None:
+    script = render_uptime_kuma_hook(_make_config(kuma_admin_password=""), _make_env())
+    assert script == 'echo "RESULT hook=uptime-kuma status=skipped-not-ready"\n'
+
+
+# Stands in for the server behind socket.io-client: answers from `state` and
+# writes down every event it was sent.
+_FAKE_SOCKET_IO = """
+const fs = require("fs"), path = require("path"), { EventEmitter } = require("events");
+const state = JSON.parse(fs.readFileSync(path.join(__dirname, "../../state.json")));
+exports.io = () => {
+  const socket = new EventEmitter(), receive = socket.emit.bind(socket);
+  socket.emit = (event, ...args) => {
+    const answer = args.pop();
+    fs.appendFileSync(path.join(__dirname, "../../events"), JSON.stringify([event, ...args]) + "\\n");
+    if (event === "needSetup") return answer(state.fresh);
+    const ok = !(state.refuse || []).includes(event);
+    if (event === "login" && ok) receive("monitorList", state.monitors || {});
+    answer({ ok });
+  };
+  setImmediate(() => receive(state.down ? "connect_error" : "connect"));
+  return socket;
+};
+"""
+
+
+def _run_kuma_setup(
+    tmp_path: Path, targets: list[dict[str, Any]], **state: Any
+) -> tuple[str, int, list[list[Any]]]:
+    """Run the setup script in Node against the fake server."""
+    module = tmp_path / "node_modules" / "socket.io-client"
+    module.mkdir(parents=True)
+    (module / "index.js").write_text(_FAKE_SOCKET_IO)
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    done = subprocess.run(
+        ["node", "-e", _UPTIME_KUMA_SETUP_JS],
+        input=json.dumps({"username": "admin", "password": "kuma-pass", "targets": targets}),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=tmp_path,
+    )
+    log = tmp_path / "events"
+    events = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return done.stdout.strip(), done.returncode, events
+
+
+_needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+_WEB = {"host": "web", "port": 9000, "probe": False}
+
+
+@_needs_node
+def test_uptime_kuma_setup_creates_the_account_and_the_monitors(tmp_path: Path) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as used, socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))  # not listening, so a connection is refused
+        targets = [_WEB] + [
+            {"host": "127.0.0.1", "port": s.getsockname()[1], "probe": True} for s in (used, unused)
+        ]
+        said, code, events = _run_kuma_setup(tmp_path, targets, fresh=True)
+        answering = used.getsockname()[1]
+    assert (said, code) == ("created 2", 0)
+    assert [event[0] for event in events] == ["needSetup", "setup", "login", "add", "add"]
+    assert events[1][1:] == ["admin", "kuma-pass"]
+    assert events[2][1] == {"username": "admin", "password": "kuma-pass", "token": ""}
+    monitors = [event[1] for event in events[3:]]
+    assert [(m["type"], m["name"], m["hostname"], m["port"]) for m in monitors] == [
+        ("port", "web:9000", "web", 9000),
+        ("port", f"127.0.0.1:{answering}", "127.0.0.1", answering),
+    ]
+
+
+@_needs_node
+def test_uptime_kuma_setup_adds_only_what_is_missing(tmp_path: Path) -> None:
+    targets = [_WEB, {**_WEB, "host": "late"}]
+    said, code, events = _run_kuma_setup(
+        tmp_path, targets, fresh=False, monitors={"1": {"name": "web:9000"}}
+    )
+    assert (said, code) == ("exists 1", 0)
+    assert [event[0] for event in events] == ["needSetup", "login", "add"]
+    assert events[2][1]["name"] == "late:9000"
+
+
+@_needs_node
+@pytest.mark.parametrize(
+    ("state", "said", "code"),
+    [
+        ({"fresh": False, "refuse": ["login"]}, "foreign 0", 0),
+        ({"fresh": True, "refuse": ["login"]}, "login-refused", 1),
+        ({"fresh": True, "refuse": ["setup"]}, "setup-refused", 1),
+        ({"fresh": True, "refuse": ["add"]}, "monitor-refused", 1),
+        ({"down": True}, "unreachable", 1),
+    ],
+)
+def test_uptime_kuma_setup_says_what_was_refused(
+    tmp_path: Path, state: dict[str, Any], said: str, code: int
+) -> None:
+    assert _run_kuma_setup(tmp_path, [_WEB], **state)[:2] == (said, code)
+
+
+def test_uptime_kuma_setup_script_survives_its_shell_quoting() -> None:
+    """It is passed as one single-quoted argument."""
+    assert "'" not in _UPTIME_KUMA_SETUP_JS
+
+
+def test_uptime_kuma_starts_without_asking_for_a_database() -> None:
+    """Without it, version 2 serves no Socket.io and the setup cannot run (#145)."""
+    compose = yaml.safe_load(
+        (Path(__file__).parents[2] / "stacks/uptime-kuma/docker-compose.yml").read_text()
+    )
+    environment = compose["services"]["uptime-kuma"]["environment"]
+    assert environment["UPTIME_KUMA_DB_TYPE"] == "sqlite"
 
 
 def test_render_garage_hook_basic() -> None:

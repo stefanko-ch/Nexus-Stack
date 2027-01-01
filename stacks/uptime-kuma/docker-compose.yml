@@ -11,6 +11,10 @@ services:
     image: ${IMAGE_UPTIME_KUMA:-louislam/uptime-kuma:2}
     container_name: uptime-kuma
     restart: unless-stopped
+    environment:
+      # Without it, version 2 waits for someone to choose a database in the
+      # browser before it accepts anything else, the admin setup included.
+      UPTIME_KUMA_DB_TYPE: sqlite
     ports:
       - "3001:3001"
     deploy:
