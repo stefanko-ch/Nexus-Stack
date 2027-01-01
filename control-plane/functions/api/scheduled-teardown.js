@@ -16,6 +16,7 @@ import {
   AFTER_HOURS_KEY,
   DUE_AT_KEY,
   MAX_AFTER_HOURS,
+  WARNED_KEY,
   nextTeardownAfterHours,
   parseAfterHours,
   timeRemainingUntil,
@@ -31,12 +32,16 @@ async function getConfig(db, key, defaultValue = null) {
   }
 }
 
+const setStatement = (db, key, value) =>
+  db.prepare('INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime("now"))').bind(key, value);
+const deleteStatement = (db, key) => db.prepare('DELETE FROM config WHERE key = ?').bind(key);
+
 async function setConfig(db, key, value) {
-  await db.prepare('INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime("now"))').bind(key, value).run();
+  await setStatement(db, key, value).run();
 }
 
 async function deleteConfig(db, key) {
-  await db.prepare('DELETE FROM config WHERE key = ?').bind(key).run();
+  await deleteStatement(db, key).run();
 }
 
 // Returns YYYY-MM-DD in UTC for use as a daily counter key
@@ -358,6 +363,8 @@ export async function onRequestPost(context) {
       // Clear delay when disabling
       if (!enabled) {
         await deleteConfig(env.NEXUS_DB, 'delay_until');
+        // Switched on again later, the stack gets a new warning first.
+        await deleteConfig(env.NEXUS_DB, WARNED_KEY);
       }
     }
     if (timezone) {
@@ -371,15 +378,21 @@ export async function onRequestPost(context) {
     }
 
     if (teardownAfterHours !== undefined) {
-      if (teardownAfterHours === null) {
-        await deleteConfig(env.NEXUS_DB, AFTER_HOURS_KEY);
-      } else {
-        await setConfig(env.NEXUS_DB, AFTER_HOURS_KEY, String(teardownAfterHours));
-        // A nightly teardown still owed belongs to the schedule just left.
-        await deleteConfig(env.NEXUS_DB, 'teardown_owed_after_delay');
-      }
-      // Worked out from the old hours; the Worker's next check writes it anew.
-      await deleteConfig(env.NEXUS_DB, DUE_AT_KEY);
+      const db = env.NEXUS_DB;
+      // One batch, which D1 runs as a transaction: no new schedule next to
+      // leftovers of the old one.
+      await db.batch([
+        ...(teardownAfterHours === null
+          ? [deleteStatement(db, AFTER_HOURS_KEY)]
+          : [
+            setStatement(db, AFTER_HOURS_KEY, String(teardownAfterHours)),
+            // A nightly teardown still owed belongs to the schedule just left.
+            deleteStatement(db, 'teardown_owed_after_delay'),
+          ]),
+        // Worked out from the old hours; the Worker's next check writes them anew.
+        deleteStatement(db, DUE_AT_KEY),
+        deleteStatement(db, WARNED_KEY),
+      ]);
     }
 
     // Log config changes (exclude delay-only requests, those are logged by logExtension)

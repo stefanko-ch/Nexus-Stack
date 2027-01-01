@@ -396,6 +396,8 @@ async function handleDelayCheck(env) {
   // Fail closed, as the nightly run does. On "unknown" the marker stays, so the
   // next check tries again instead of dropping the teardown.
   const infraState = await checkInfraStatus(env);
+  // Asking can take seconds. A duration chosen meanwhile replaces this schedule.
+  if (await readAfterHours(env.NEXUS_DB)) return;
   if (infraState === 'running') {
     // A lifecycle run is in flight. Dispatching a teardown into it could race
     // a spin-up; wait for it to finish and look again.
@@ -460,6 +462,8 @@ async function handleAfterHoursCheck(env) {
   const started = Date.parse(since);
   if (state !== 'deployed' || !Number.isFinite(started)) {
     if (storedDue) await deleteConfigValue(db, DUE_AT_KEY);
+    // A delay belongs to the stack that was up when it was asked for.
+    await deleteConfigValue(db, 'delay_until');
     return;
   }
 
@@ -492,6 +496,7 @@ async function handleAfterHoursCheck(env) {
   await logToD1(db, 'warn', `Stack has run for ${hours} hours, triggering teardown`, { since, due: warnedFor });
   if (await triggerTeardown(env, config)) {
     await deleteConfigValue(db, DUE_AT_KEY);
+    await deleteConfigValue(db, WARNED_KEY);
     await deleteConfigValue(db, 'delay_until');
   }
 }
@@ -572,6 +577,8 @@ async function handleScheduledTeardown(event, env) {
     // Check if infrastructure is actually deployed before proceeding
     // Fail-closed: skip teardown for any non-deployed or unknown state
     const infraState = await checkInfraStatus(env);
+    // Asking can take seconds. A duration chosen meanwhile replaces this schedule.
+    if (await readAfterHours(env.NEXUS_DB)) return;
     if (infraState === 'torn-down' || infraState === 'offline') {
       const message = `Infrastructure is not deployed (state: ${infraState}), skipping scheduled teardown`;
       console.log(message);

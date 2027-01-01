@@ -6,6 +6,8 @@
  * - teardown_due_at: when this stack is due, without any delay. Written by the
  *   Worker at its delay check, every 15 minutes by default, because only it
  *   asks the forge when the last spin-up ended. Absent while nothing runs.
+ * - teardown_warned_for: the due time the warning mail went out for. Cleared
+ *   when the schedule changes, so that the new one gets its own warning.
  *
  * Twelve hours at most: where the teardown may not be switched off, picking a
  * very long duration must not be a way around that.
@@ -15,6 +17,7 @@
  */
 export const AFTER_HOURS_KEY = 'teardown_after_hours';
 export const DUE_AT_KEY = 'teardown_due_at';
+export const WARNED_KEY = 'teardown_warned_for';
 export const MAX_AFTER_HOURS = 12;
 
 /** The configured hours, or null for the fixed daily time. */

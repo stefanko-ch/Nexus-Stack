@@ -31,6 +31,17 @@ function fakeD1(initial = {}, { failOn } = {}) {
   return {
     config,
     logs,
+    // All or nothing, as in D1.
+    async batch(statements) {
+      const before = { ...config };
+      try {
+        return await Promise.all(statements.map((s) => s.run()));
+      } catch (error) {
+        for (const key of Object.keys(config)) delete config[key];
+        Object.assign(config, before);
+        throw error;
+      }
+    },
     prepare(sql) {
       let bound = [];
       const statement = {
@@ -42,6 +53,7 @@ function fakeD1(initial = {}, { failOn } = {}) {
         },
         async run() {
           if (sql.startsWith('INSERT INTO logs')) logs.push(bound[2]);
+          else if (bound[0] === failOn) throw new Error('D1 is down');
           else if (/^INSERT (OR REPLACE )?INTO config/.test(sql)) config[bound[0]] = bound[1];
           else if (/^DELETE FROM config WHERE key = /.test(sql)) delete config[bound[0]];
           return { success: true, meta: { changes: 0 } };
@@ -127,8 +139,9 @@ test('a stack already over its hours is warned first and torn down at the next c
   assert.equal(second.mails.length, 0);
   assert.equal(second.dispatched.length, 1);
   assert.match(second.dispatched[0], /\/actions\/workflows\/teardown\.yml\/dispatches$/);
-  assert.equal(second.config.teardown_due_at, undefined);
-  assert.equal(second.config.delay_until, undefined);
+  for (const key of ['teardown_due_at', 'teardown_warned_for', 'delay_until']) {
+    assert.equal(second.config[key], undefined, key);
+  }
 });
 
 test('a refused dispatch is tried again at the next check, without a second mail', async () => {
@@ -152,8 +165,12 @@ test('what the admin saves while the forge is being asked counts', async () => {
 
 test('the mail names the time in the stored zone, or in UTC when that is not a zone', async () => {
   const mailFor = async (zone) => (await fire(CHECK, { ...FIVE, teardown_timezone: zone }, run('spin-up.yml', 600))).mails[0].html;
-  assert.match(await mailFor('Europe/Berlin'), /\(at \d\d:\d\d (CES?T|GMT\+[12])\)/);
-  assert.match(await mailFor('Europe/Zurcih'), /\(at \d\d:\d\d UTC\)/);
+  // Overdue, so the mail names a quarter of an hour from now. The minute may turn in between.
+  const inBerlin = (m) => new Date(at(m)).toLocaleTimeString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+  const berlin = [inBerlin(14), inBerlin(15), inBerlin(16)].join('|');
+  const utc = [14, 15, 16].map((m) => at(m).slice(11, 16)).join('|');
+  assert.match(await mailFor('Europe/Berlin'), new RegExp(`\\(at (${berlin}) (CES?T|GMT\\+[12])\\)`));
+  assert.match(await mailFor('Europe/Zurcih'), new RegExp(`\\(at (${utc}) UTC\\)`));
 });
 
 test('a delay moves the teardown and gets its own warning', async () => {
@@ -170,15 +187,17 @@ test('a delay moves the teardown and gets its own warning', async () => {
 });
 
 test('after a failed teardown the hours count again from its end', async () => {
-  const { dispatched, mails, config } = await fire(CHECK, FIVE, run('teardown.yml', 10, { conclusion: 'failure' }));
+  const failed = run('teardown.yml', 10, { conclusion: 'failure' });
+  const { dispatched, mails, config } = await fire(CHECK, FIVE, failed);
   assert.equal(dispatched.length + mails.length, 0);
-  assert.ok(Date.parse(config.teardown_due_at) > Date.now() + 280 * MIN);
+  assert.equal(Date.parse(config.teardown_due_at) - Date.parse(failed.updated_at), 300 * MIN);
 });
 
-test('a stack that is down has no due time', async () => {
-  const { dispatched, mails, config } = await fire(CHECK, { ...FIVE, teardown_due_at: at(-5) }, run('teardown.yml', 600));
+test('a stack that is down has no due time, and keeps no delay for the next one', async () => {
+  const { dispatched, mails, config } = await fire(
+    CHECK, { ...FIVE, teardown_due_at: at(-5), delay_until: at(120) }, run('teardown.yml', 600));
   assert.equal(dispatched.length + mails.length, 0);
-  assert.equal(config.teardown_due_at, undefined);
+  assert.deepEqual(config, FIVE);
 });
 
 test('a lifecycle run in flight or an unknown state stops the check', async () => {
@@ -203,15 +222,28 @@ test('switched off, nothing is due', async () => {
 
 test('the two daily triggers do nothing while a duration is set', async () => {
   for (const cron of [NOTIFICATION_CRON, TEARDOWN_CRON]) {
-    const { dispatched, mails, config } = await fire(cron, FIVE, run('spin-up.yml', 600));
+    const stored = { ...FIVE, delay_until: at(60) };
+    const { dispatched, mails, config, logs } = await fire(cron, stored, run('spin-up.yml', 600));
     assert.equal(dispatched.length + mails.length, 0, cron);
-    assert.equal(config.teardown_due_at, undefined, 'the delay check is the only one that works');
+    assert.deepEqual(config, stored, 'no due time, and no nightly teardown owed after the delay');
+    assert.deepEqual(logs, []);
+  }
+});
+
+test('a duration chosen while the forge is being asked stops the daily schedule', async () => {
+  const whileAsking = (config) => Object.assign(config, FIVE);
+  for (const [cron, config] of [[TEARDOWN_CRON, {}], [NOTIFICATION_CRON, {}], [CHECK, { teardown_owed_after_delay: at(-60) }]]) {
+    const { dispatched, mails } = await fire(cron, config, run('spin-up.yml', 60), { whileAsking });
+    assert.equal(dispatched.length + mails.length, 0, cron);
   }
 });
 
 test('the nightly teardown stands down when D1 cannot say whether a duration is set', async () => {
-  const { dispatched } = await fire(TEARDOWN_CRON, FIVE, run('spin-up.yml', 60), { failOn: 'teardown_after_hours' });
-  assert.equal(dispatched.length, 0);
+  for (const stored of [FIVE, { ...FIVE, delay_until: at(60) }]) {
+    const { dispatched, config } = await fire(TEARDOWN_CRON, stored, run('spin-up.yml', 60), { failOn: 'teardown_after_hours' });
+    assert.equal(dispatched.length, 0);
+    assert.deepEqual(config, stored);
+  }
 });
 
 test('without a duration, or with one that makes no sense, the daily schedule stays', async () => {
@@ -225,7 +257,7 @@ test('without a duration, or with one that makes no sense, the daily schedule st
 
 // ---- the API -----------------------------------------------------------------
 
-async function api(db, body, email = 'admin@example.com', handler = body ? onRequestPost : onRequestGet) {
+async function api(db, body, email = 'admin@example.com', handler = body ? onRequestPost : onRequestGet, extraEnv = {}) {
   const { privateKey, jwk, kid } = await makeKeypair();
   globalThis.fetch = jwksFetch([jwk]);
   _resetJwksCache();
@@ -241,7 +273,7 @@ async function api(db, body, email = 'admin@example.com', handler = body ? onReq
   const env = {
     ADMIN_EMAIL: 'admin@example.com', USER_EMAIL: 'user@example.com',
     ACCESS_TEAM_DOMAIN: 'testteam', ACCESS_AUD: 'test-aud', NEXUS_DB: db,
-    GITHUB_TOKEN: 't', GITHUB_OWNER: 'alice', GITHUB_REPO: 'stack',
+    GITHUB_TOKEN: 't', GITHUB_OWNER: 'alice', GITHUB_REPO: 'stack', ...extraEnv,
   };
   const response = await handler({ env, request });
   return { status: response.status, ...(await response.json()) };
@@ -257,6 +289,30 @@ test('choosing a duration stores it and forgets what belonged to the old schedul
   const back = await api(db, { teardownAfterHours: null });
   assert.equal(back.config.teardownAfterHours, null);
   assert.deepEqual(db.config, {});
+});
+
+test('a schedule that was changed or switched off and restored gets a new warning', async () => {
+  const spinUp = run('spin-up.yml', 600);
+  for (const [away, back] of [
+    [{ teardownAfterHours: 12 }, { teardownAfterHours: 5 }],
+    [{ enabled: false }, { enabled: true }],
+  ]) {
+    const { db } = await fire(CHECK, { ...FIVE }, spinUp);
+    assert.ok(db.config.teardown_warned_for);
+    await api(db, away, undefined, onRequestPost, { ALLOW_DISABLE_AUTO_SHUTDOWN: 'true' });
+    await api(db, back);
+    const { dispatched, mails } = await fire(CHECK, null, spinUp, { db });
+    assert.deepEqual([dispatched.length, mails.length], [0, 1], JSON.stringify(away));
+  }
+});
+
+test('a duration is stored together with its cleanup, or not at all', async () => {
+  const before = { teardown_owed_after_delay: at(-60), teardown_due_at: at(60) };
+  for (const failOn of ['teardown_after_hours', 'teardown_owed_after_delay', 'teardown_due_at', 'teardown_warned_for']) {
+    const db = fakeD1(before, { failOn });
+    assert.equal((await api(db, { teardownAfterHours: 8 })).status, 500, failOn);
+    assert.deepEqual(db.config, before, failOn);
+  }
 });
 
 test('a duration outside 1 to 12 whole hours is refused and changes nothing', async () => {
