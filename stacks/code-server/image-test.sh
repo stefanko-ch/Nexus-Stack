@@ -77,4 +77,16 @@ psql --version
 uv --version
 git --version
 
+echo "== the Databricks CLI is the pinned one, also with the venv active"
+WANT=$(sed -n 's/^ARG DATABRICKS_CLI_VERSION=//p' /stack/Dockerfile)
+# The venv's bin comes first in every terminal, as its activate script puts it.
+GOT=$(PATH="$VENV/bin:$PATH" databricks --version)
+if [ -z "$WANT" ] || [ "$GOT" != "Databricks CLI v$WANT" ]; then
+  echo "databricks --version says '$GOT', the Dockerfile pins '$WANT'"
+  exit 1
+fi
+echo "$GOT"
+# Needs no login and no network, unlike `bundle validate`.
+databricks bundle schema >/dev/null
+
 echo "image test passed"

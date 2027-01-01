@@ -10,7 +10,8 @@ USER root
 # - postgresql-client: psql CLI for testing dbt-postgres adapter connections
 #   against the Nexus-Stack postgres stack (no postgres SERVER here — that's
 #   a separate stack)
-# - curl, ca-certificates, unzip: needed for uv + DuckDB CLI downloads
+# - curl, ca-certificates, unzip: needed for the uv, DuckDB CLI and
+#   Databricks CLI downloads
 # - git: re-asserted (already in the base image, harmless if redundant)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
@@ -45,6 +46,33 @@ RUN ARCH="$(uname -m)" && \
     rm /tmp/duckdb.tar.gz && \
     chmod +x /usr/local/bin/duckdb && \
     duckdb --version
+
+# Install the Databricks CLI, pinned, multi-arch: `databricks bundle deploy`
+# takes a repository from here to a Databricks workspace.
+#
+# The release archive rather than Databricks' install.sh, which takes no
+# checksum. The two sums are the `linux_amd64.tar.gz` and
+# `linux_arm64.tar.gz` lines of the release's SHA256SUMS file; change them
+# together with the version.
+#
+# No credentials here. A user signs in from the terminal, and the login
+# lands in the persistent home.
+ARG DATABRICKS_CLI_VERSION=1.34.0
+RUN ARCH="$(uname -m)" && \
+    case "$ARCH" in \
+      x86_64) \
+        CLI_ARCH=amd64; \
+        CLI_SHA256=1a3b54c354f410d87753b0b6e89619c8c263304d149fe56ba549a81395eec6cf ;; \
+      aarch64|arm64) \
+        CLI_ARCH=arm64; \
+        CLI_SHA256=a98646b8eabb6f1829360d5843100a85c7e54a68337b9da84f2dc3732ee92f2a ;; \
+      *) echo "Unsupported arch $ARCH for the Databricks CLI" && exit 1 ;; \
+    esac && \
+    curl -fsSL "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_${CLI_ARCH}.tar.gz" -o /tmp/databricks.tar.gz && \
+    echo "${CLI_SHA256}  /tmp/databricks.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/databricks.tar.gz -C /usr/local/bin --no-same-owner databricks && \
+    rm /tmp/databricks.tar.gz && \
+    databricks --version
 
 # Create nexus-venv with dbt + notebook tooling pre-installed.
 #
