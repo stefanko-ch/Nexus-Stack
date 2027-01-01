@@ -16,7 +16,7 @@ Run VS Code on a remote server and access it through the browser. Provides a con
 - Integrated terminal
 - Git integration
 - Multi-language support
-- **dbt (multi-adapter) + JupyterLab pre-installed** in the auto-activated venv at `/opt/nexus-venv`, with the **`duckdb` CLI and `psql` client available system-wide** (apt/binary, not in the venv). No Postgres SERVER — that's a separate Nexus-Stack stack. See "Pre-installed data tooling" below for the full matrix.
+- **dbt (multi-adapter) + JupyterLab pre-installed** in the auto-activated venv at `/opt/nexus-venv`, with the **`duckdb` and `databricks` CLIs and the `psql` client available system-wide** (apt/binary, not in the venv). No Postgres SERVER — that's a separate Nexus-Stack stack. See "Pre-installed data tooling" below for the full matrix.
 
 | Setting | Value |
 |---------|-------|
@@ -76,7 +76,7 @@ my_postgres:
 
 The sync writes to a dedicated `.infisical.env` file (not `.env`) so secret keys can't accidentally collide with Compose's `${VAR}` interpolation. Multi-line values (e.g. PEM keys) are skipped with a warning — they need a different transport mechanism (mount-as-file). Re-running spin-up after editing a secret in Infisical refreshes the value automatically; code-server restarts to pick up the new env.
 
-**Not covered by this sync:** Databricks credentials (`databricks_host` / `databricks_token`) live in Cloudflare KV via the Control Plane's Databricks page, not in Infisical — see the Databricks caveat under "Pre-installed data tooling" below for the manual steps to wire them into `~/.dbt/profiles.yml`.
+**Not covered by this sync:** Databricks credentials (`databricks_host` / `databricks_token`) live in Cloudflare KV via the Control Plane's Databricks page, not in Infisical — see the Databricks caveat under "Pre-installed data tooling" below for the manual steps to wire them into `~/.dbt/profiles.yml`, and [Deploy to Databricks](#deploy-to-databricks) for signing in with the CLI.
 
 ### Pre-installed VS Code extensions
 
@@ -128,6 +128,7 @@ Every package is pinned, dependencies included, in `stacks/code-server/requireme
 | Tool | Where | Purpose |
 |---|---|---|
 | `duckdb` CLI | `/usr/local/bin/duckdb` (pinned, `v2.0.0`; `DUCKDB_CLI_VERSION` in the Dockerfile) | Interactive SQL shell — `duckdb my.db` works from any directory regardless of venv |
+| `databricks` CLI | `/usr/local/bin/databricks` (pinned, `v1.34.0`; `DATABRICKS_CLI_VERSION` and two checksums in the Dockerfile) | Deploy a repository to a Databricks workspace — see [Deploy to Databricks](#deploy-to-databricks) |
 | `psql` | `postgresql-client` apt package from the base image's Debian suite | PostgreSQL CLI for testing dbt-postgres connections + ad-hoc queries |
 
 **Spark caveat:** `dbt-spark` is installed but the Nexus-Stack `spark` stack is **not** an out-of-the-box dbt-spark target. The Nexus-Stack Spark deployment exposes a Spark master + Spark Connect endpoint (`sc://spark-connect:15002`, consumed by PySpark in Marimo) — but dbt-spark does not support the Spark Connect protocol. There is also no Hive Thrift Server in the spark stack, and this code-server image deliberately omits local PySpark + JDK, so `method: session` needs extra setup. The adapter is there for operators who connect dbt to an **external** Spark cluster with a Thrift / ODBC endpoint they manage themselves. There is no out-of-the-box dbt path to data that lives only on the Nexus-Stack Spark stack — for SQL workloads against other in-stack data sources (postgres, clickhouse, DuckDB files), use the matching adapter directly.
@@ -138,7 +139,7 @@ Every package is pinned, dependencies included, in `stacks/code-server/requireme
 
 **How the auto-activation is wired:** the activate-line is appended to `~/.bashrc` by the compose entrypoint on container start (idempotent — only adds if not already present). `~/.bashrc` lives in the persistent home, so the line persists across restarts. We can't use `/etc/bash.bashrc` here because code-server launches its xterm with `bash --init-file …` (VS Code's shellIntegration-bash.sh), and bash explicitly skips `/etc/bash.bashrc` when an `--init-file` is given — the init-file sources `~/.bashrc` only.
 
-**Version stability note:** the base image (`codercom/code-server:4.143.1`), every Python package in the venv (`requirements.txt`) and the DuckDB CLI are pinned to exact versions, so rebuilding the image mid-semester installs the same tools as before. To upgrade, edit `requirements.in` or the `FROM` line, recompile `requirements.txt`, and test the stack before a course depends on it. System packages from `apt` are not pinned: they follow the base image's Debian 13 security updates.
+**Version stability note:** the base image (`codercom/code-server:4.143.1`), every Python package in the venv (`requirements.txt`), the DuckDB CLI and the Databricks CLI are pinned to exact versions, so rebuilding the image mid-semester installs the same tools as before. To upgrade, edit `requirements.in` or the `FROM` line, recompile `requirements.txt`, and test the stack before a course depends on it. The two CLIs have their version in the `Dockerfile`; for the Databricks CLI, change the two checksums next to it as well. System packages from `apt` are not pinned: they follow the base image's Debian 13 security updates.
 
 The venv is **image-baked** at `/opt/nexus-venv` — not in your workspace. So `dbt` works immediately when you open a terminal:
 
@@ -161,3 +162,41 @@ Not pre-installed (intentionally):
 - `dbt-fabric` / `dbt-sqlserver` — Azure / Microsoft Stack, out of scope for a self-hosted classroom.
 - `dbt-athena` — AWS-specific.
 - `pyspark` + JDK — large (~300 MB combined); deliberately not in this image. dbt-spark's `session` mode needs them; if you want dbt-spark against a local-process Spark, add to a per-project venv (and apt-install a JDK). For PySpark notebook workflows, the Marimo + Jupyter stacks already provide Spark Connect plumbing (sc://spark-connect:15002) and are the recommended path.
+
+### Deploy to Databricks
+
+The `databricks` CLI deploys a repository from code-server to your own Databricks workspace as a Declarative Automation Bundle (formerly Databricks Asset Bundle): notebooks, Python files, jobs and pipelines, described in a `databricks.yml` at the top of the repository.
+
+**1. Sign in, once.** With a personal access token from your workspace ([how to create one](../user-guides/integrations.md)):
+
+```bash
+databricks configure --host https://dbc-xxxxx.cloud.databricks.com
+```
+
+The command asks for the token. Type it there, not on the command line, where it would end up in the shell history.
+
+Without a token, a device code works if your workspace allows it (Databricks marks this login as Beta):
+
+```bash
+databricks auth login --host https://dbc-xxxxx.cloud.databricks.com --use-device-code
+```
+
+It prints an address and a code. Open the address in your own browser, enter the code, and type the confirmation code you get back into the terminal. Do not leave out `--use-device-code`: the normal login sends the browser to `localhost`, which is your computer and not code-server.
+
+`databricks current-user me` shows whether the login works.
+
+Signed in to more than one workspace? Each login is a profile, and the first one stays the default. A bundle that names no workspace is deployed with the default profile, so choose the right one first: `databricks auth switch --profile <name>` changes the default, and `--profile <name>` on a command applies to that command only. `databricks auth profiles` lists them.
+
+**2. Deploy.** In the folder that holds `databricks.yml`:
+
+```bash
+databricks bundle validate
+databricks bundle deploy
+databricks bundle run <job-name>
+```
+
+No bundle yet? `databricks bundle init` creates one from a template. `databricks bundle destroy` removes what a bundle deployed.
+
+**Where the login is kept:** in the home directory, in `~/.databrickscfg` and `~/.databricks/`. The home directory is copied to R2 at teardown and restored at the next spin-up, so the login comes back with it, and the token is part of that copy. Give the token a short lifetime, and revoke it in Databricks when you no longer need it.
+
+The Databricks page of the Control Plane is separate from this: it copies your Infisical secrets into a Databricks secret scope and does not sign in the CLI.
