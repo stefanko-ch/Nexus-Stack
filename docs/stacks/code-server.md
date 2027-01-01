@@ -139,7 +139,7 @@ Every package is pinned, dependencies included, in `stacks/code-server/requireme
 
 **How the auto-activation is wired:** the activate-line is appended to `~/.bashrc` by the compose entrypoint on container start (idempotent — only adds if not already present). `~/.bashrc` lives in the persistent home, so the line persists across restarts. We can't use `/etc/bash.bashrc` here because code-server launches its xterm with `bash --init-file …` (VS Code's shellIntegration-bash.sh), and bash explicitly skips `/etc/bash.bashrc` when an `--init-file` is given — the init-file sources `~/.bashrc` only.
 
-**Version stability note:** the base image (`codercom/code-server:4.143.1`), every Python package in the venv (`requirements.txt`), the DuckDB CLI and the Databricks CLI are pinned to exact versions, so rebuilding the image mid-semester installs the same tools as before. To upgrade, edit `requirements.in` or the `FROM` line, recompile `requirements.txt`, and test the stack before a course depends on it. System packages from `apt` are not pinned: they follow the base image's Debian 13 security updates.
+**Version stability note:** the base image (`codercom/code-server:4.143.1`), every Python package in the venv (`requirements.txt`), the DuckDB CLI and the Databricks CLI are pinned to exact versions, so rebuilding the image mid-semester installs the same tools as before. To upgrade, edit `requirements.in` or the `FROM` line, recompile `requirements.txt`, and test the stack before a course depends on it. The two CLIs have their version in the `Dockerfile`; for the Databricks CLI, change the two checksums next to it as well. System packages from `apt` are not pinned: they follow the base image's Debian 13 security updates.
 
 The venv is **image-baked** at `/opt/nexus-venv` — not in your workspace. So `dbt` works immediately when you open a terminal:
 
@@ -184,6 +184,8 @@ databricks auth login --host https://dbc-xxxxx.cloud.databricks.com --use-device
 It prints an address and a code. Open the address in your own browser, enter the code, and type the confirmation code you get back into the terminal. Do not leave out `--use-device-code`: the normal login sends the browser to `localhost`, which is your computer and not code-server.
 
 `databricks current-user me` shows whether the login works.
+
+Signed in to more than one workspace? Each login is a profile, and the first one stays the default. A bundle that names no workspace is deployed with the default profile, so choose the right one first: `databricks auth switch --profile <name>` changes the default, and `--profile <name>` on a command applies to that command only. `databricks auth profiles` lists them.
 
 **2. Deploy.** In the folder that holds `databricks.yml`:
 
