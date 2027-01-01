@@ -193,6 +193,18 @@ async function readAfterHours(db) {
   return parseAfterHours(row?.value);
 }
 
+/** "22:15 CET"; in UTC when the stored zone is not one, so that the check goes on. */
+function clockTime(date, timezone) {
+  const format = (timeZone) => new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone,
+  }).format(date);
+  try {
+    return format(timezone);
+  } catch {
+    return format('UTC');
+  }
+}
+
 async function logToD1(db, level, message, metadata = null) {
   if (!db) return;
   try {
@@ -427,10 +439,9 @@ async function handleDelayCheck(env) {
  * So a stack that is already over the time when someone picks a shorter one
  * still gets one check interval.
  */
-async function handleAfterHoursCheck(env, hours) {
+async function handleAfterHoursCheck(env) {
   const db = env.NEXUS_DB;
-  const config = await getConfig(db);
-  if (config.enabled !== 'true') {
+  if ((await getConfigValue(db, 'teardown_enabled', 'true')) !== 'true') {
     await deleteConfigValue(db, DUE_AT_KEY);
     return;
   }
@@ -452,6 +463,12 @@ async function handleAfterHoursCheck(env, hours) {
     return;
   }
 
+  // Read after the forge has answered, which can take seconds: what the admin
+  // saved in the meantime counts.
+  const hours = await readAfterHours(db);
+  const config = await getConfig(db);
+  if (!hours || config.enabled !== 'true') return;
+
   const dueAt = new Date(started + hours * 60 * 60 * 1000).toISOString();
   if (dueAt !== storedDue) await setConfigValue(db, DUE_AT_KEY, dueAt);
 
@@ -465,9 +482,7 @@ async function handleAfterHoursCheck(env, hours) {
     await logToD1(db, 'info', 'Sending teardown notification email', { afterHours: hours, due: warnedFor });
     await sendNotification(env, {
       ...config,
-      teardownTime: new Intl.DateTimeFormat('en-GB', {
-        hour: '2-digit', minute: '2-digit', timeZone: config.timezone,
-      }).format(new Date(Math.max(due, now + WARNING_MS))),
+      teardownLabel: clockTime(new Date(Math.max(due, now + WARNING_MS)), config.timezone),
     });
     await setConfigValue(db, WARNED_KEY, warnedFor);
     return;
@@ -499,10 +514,9 @@ async function handleScheduledTeardown(event, env) {
 
     // With a duration set, the delay check does all the work and the two daily
     // triggers have none.
-    const afterHours = await readAfterHours(env.NEXUS_DB);
-    if (afterHours) {
+    if (await readAfterHours(env.NEXUS_DB)) {
       if (event.cron === (env.DELAY_CHECK_CRON || DEFAULT_DELAY_CHECK_CRON)) {
-        await handleAfterHoursCheck(env, afterHours);
+        await handleAfterHoursCheck(env);
       }
       return;
     }
@@ -809,7 +823,7 @@ async function sendNotification(env, config) {
   const extraUserEmails = userEmails.slice(1);
 
   try {
-    const teardownTime = `${config.teardownTime} ${getTimezoneAbbr(config.timezone)}`;
+    const teardownTime = config.teardownLabel || `${config.teardownTime} ${getTimezoneAbbr(config.timezone)}`;
     const controlPlaneUrl = safeHttpsUrl(env.CONTROL_PLANE_URL, `https://control.${env.DOMAIN}`);
 
     const emailHtml = `

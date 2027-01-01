@@ -409,6 +409,10 @@ import { seedGroups } from '../lib/workspace-seeds';
   }
 
   async function saveTeardownWhen(teardownAfterHours) {
+    // One save at a time, or an earlier choice could be written last. The
+    // reload below switches the list on again.
+    const when = document.getElementById('teardown-when');
+    when.disabled = true;
     try {
       const response = await fetch(API_URL + '/api/scheduled-teardown', {
         method: 'POST', credentials: 'same-origin',
@@ -425,7 +429,9 @@ import { seedGroups } from '../lib/workspace-seeds';
       showToast('Failed to update scheduled teardown', 'error');
     }
     // Also after a refusal: the list must show what is stored.
-    loadScheduledTeardownConfig();
+    await loadScheduledTeardownConfig();
+    // The reload may have failed too; the list must not stay locked then.
+    if (document.getElementById('toggle-scheduled-teardown').classList.contains('active')) when.disabled = false;
   }
 
   async function delayTeardown() {

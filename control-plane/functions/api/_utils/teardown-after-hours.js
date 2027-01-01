@@ -7,8 +7,8 @@
  *   Worker at its delay check, every 15 minutes by default, because only it
  *   asks the forge when the last spin-up ended. Absent while nothing runs.
  *
- * Twelve hours at most: a stack whose users may not switch the teardown off
- * must not run longer than a day because they picked a duration.
+ * Twelve hours at most: where the teardown may not be switched off, picking a
+ * very long duration must not be a way around that.
  *
  * worker/src/index.js carries its own copy of the parser, for the reason given
  * at its top. Change both together.

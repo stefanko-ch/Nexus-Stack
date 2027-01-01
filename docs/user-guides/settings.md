@@ -59,10 +59,10 @@ If the **Shutdown Warning Email** arrives while you are still working — by def
 With a duration chosen under **When**, the fixed daily time no longer applies. The stack is torn down that many hours after the spin-up has finished, so an evening session can run past the usual time and a morning session ends before it.
 
 - **The time of day is not exact.** The Worker checks every 15 minutes by default, and the teardown starts at the first check after the time is up. The block shows the exact due time once the first check after a spin-up has run.
-- **You are always warned first.** The Shutdown Warning Email goes out at the first check in the last 15 minutes, and the teardown comes at a later check. This also holds if you pick a duration the stack has already passed.
+- **The warning comes one check before the teardown**, at the first check in the last 15 minutes. This also holds if you pick a duration the stack has already passed. The warning is the Shutdown Warning Email, so nothing is sent while that toggle is off or silent mode is on.
 - **Delaying works the same way**: four hours from the click, by default. While more time than that is left, the button is disabled, because a delay would change nothing. A delayed teardown gets a warning email of its own.
 - **If a teardown fails**, the hours count again from there.
-- **Twelve hours is the most** you can choose, so a stack never runs longer than a day because of this setting.
+- **Twelve hours is the most** you can choose. Delays come on top of that.
 
 ## What survives a teardown
 

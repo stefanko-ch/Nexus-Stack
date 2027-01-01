@@ -58,7 +58,7 @@ const run = (file, minutesAgo, overrides = {}) => ({
 });
 
 /** Fires one trigger at a stack whose newest lifecycle run is `newest`. */
-async function fire(cron, config, newest, { dispatchStatus = 204, listStatus = 200, failOn, db = fakeD1(config, { failOn }), env = {} } = {}) {
+async function fire(cron, config, newest, { dispatchStatus = 204, listStatus = 200, whileAsking = () => {}, failOn, db = fakeD1(config, { failOn }), env = {} } = {}) {
   const dispatched = [];
   const mails = [];
   globalThis.fetch = async (input, init = {}) => {
@@ -72,6 +72,7 @@ async function fire(cron, config, newest, { dispatchStatus = 204, listStatus = 2
       return new Response('{}', { status: 200 });
     }
     if (url.includes('/actions/runs?')) {
+      whileAsking(db.config);
       if (listStatus !== 200) return new Response('boom', { status: listStatus });
       return new Response(JSON.stringify({ workflow_runs: [newest] }), { status: 200 });
     }
@@ -109,7 +110,6 @@ test('the warning goes out within 15 minutes of the due time, once, and the tear
   // Due in ten minutes, but torn down at the next check at the earliest.
   const hhmm = new RegExp(`at (${[14, 15, 16].map((m) => at(m).slice(11, 16)).join('|')}) UTC`);
   assert.match(warned.mails[0].html, /15 minutes/);
-  assert.match(warned.mails[0].html, /\(at \d\d:\d\d \w+\)/);
   assert.match(warned.mails[0].html, hhmm);
   assert.equal(warned.dispatched.length, 0);
 
@@ -139,6 +139,21 @@ test('a refused dispatch is tried again at the next check, without a second mail
   const again = await fire(CHECK, null, spinUp, { db });
   assert.equal(again.dispatched.length, 1);
   assert.equal(again.mails.length, 0);
+});
+
+test('what the admin saves while the forge is being asked counts', async () => {
+  const spinUp = run('spin-up.yml', 600);
+  for (const change of [{ teardown_after_hours: '12' }, { teardown_enabled: 'false' }, { delay_until: at(120) }]) {
+    const { db } = await fire(CHECK, FIVE, spinUp);
+    const { dispatched } = await fire(CHECK, null, spinUp, { db, whileAsking: (config) => Object.assign(config, change) });
+    assert.equal(dispatched.length, 0, JSON.stringify(change));
+  }
+});
+
+test('the mail names the time in the stored zone, or in UTC when that is not a zone', async () => {
+  const mailFor = async (zone) => (await fire(CHECK, { ...FIVE, teardown_timezone: zone }, run('spin-up.yml', 600))).mails[0].html;
+  assert.match(await mailFor('Europe/Berlin'), /\(at \d\d:\d\d (CES?T|GMT\+[12])\)/);
+  assert.match(await mailFor('Europe/Zurcih'), /\(at \d\d:\d\d UTC\)/);
 });
 
 test('a delay moves the teardown and gets its own warning', async () => {
