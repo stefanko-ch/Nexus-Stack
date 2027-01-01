@@ -695,7 +695,11 @@ _KUMA_INSPECT = json.dumps(
 def _run_kuma_hook(
     tmp_path: Path, answer: str, *, inspect: str = _KUMA_INSPECT, http: str = "200"
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
-    """Run the rendered hook with docker and curl replaced; jq is the real one."""
+    """Run the rendered hook with docker and curl replaced; jq is the real one.
+
+    As the real script does, the container exits non-zero on a failure. The
+    shell options are those of ``render_remote_script``.
+    """
     received = tmp_path / "stdin.json"
     (tmp_path / "inspect.json").write_text(inspect)
     (tmp_path / "answer").write_text(answer)
@@ -704,7 +708,8 @@ def _run_kuma_hook(
 case "$1" in
     ps) echo "$@" > {tmp_path}/ps-args; echo c1 ;;
     inspect) cat {tmp_path}/inspect.json ;;
-    exec) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer ;;
+    exec) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer
+          grep -q '^[a-z]* [0-9]' {tmp_path}/answer ;;
 esac
 """,
         "curl": f"#!/bin/bash\nprintf {http}\n",
@@ -716,7 +721,7 @@ esac
         _make_config(admin_username="o'brien", kuma_admin_password="kuma-pass"), _make_env()
     )
     done = subprocess.run(
-        ["bash", "-c", script.replace("-lt 120", "-lt 1")],
+        ["bash", "-c", "set -u\n" + script.replace("-lt 120", "-lt 1")],
         capture_output=True,
         text=True,
         timeout=30,
