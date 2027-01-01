@@ -112,7 +112,6 @@ services:
     command: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
     networks:
       - app-network
-      - flink-internal
     deploy:
       resources:
         limits:

@@ -28,7 +28,7 @@ def _properties(service: dict[str, Any]) -> dict[str, str]:
 def test_gateway_is_reachable_only_from_the_docker_network() -> None:
     gateway = _services()["flink-sql-gateway"]
     assert "ports" not in gateway
-    assert "app-network" in gateway["networks"]
+    assert gateway["networks"] == ["app-network"]
 
     declared = yaml.safe_load((REPO_ROOT / "services.yaml").read_text())["services"]
     public = {name: entry["port"] for name, entry in declared.items() if name.startswith("flink")}
@@ -38,6 +38,7 @@ def test_gateway_is_reachable_only_from_the_docker_network() -> None:
 def test_gateway_does_not_get_the_object_storage_keys() -> None:
     gateway = _services()["flink-sql-gateway"]
     assert "env_file" not in gateway
+    assert "volumes" not in gateway
     assert list(gateway["environment"]) == ["FLINK_PROPERTIES"]
 
 
@@ -49,7 +50,9 @@ def test_gateway_runs_the_clusters_image_and_points_at_its_jobmanager() -> None:
 
     properties = _properties(gateway)
     assert properties["rest.address"] == jobmanager["hostname"]
-    assert jobmanager["ports"] == [f"8081:{properties['rest.port']}"]
+    # 8081 is Flink's default, which the JobManager does not change.
+    assert properties["rest.port"] == "8081"
+    assert "rest.port" not in _properties(jobmanager)
 
 
 def test_gateway_listens_where_its_check_and_the_docs_look() -> None:
