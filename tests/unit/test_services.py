@@ -673,12 +673,14 @@ def test_render_hedgedoc_hook_email_via_dash_e_not_argv() -> None:
 # ---------------------------------------------------------------------------
 
 
-# Two running containers as `docker inspect` lists them: one that publishes a
-# TCP and a UDP port and exposes a third, one that publishes nothing.
+# Running containers as `docker inspect` lists them. The stack "web" publishes a
+# TCP and a UDP port; it also declares a port, and so does its database. The
+# stack "db" publishes nothing.
 _KUMA_INSPECT = json.dumps(
     [
         {
             "Name": "/web",
+            "Config": {"Labels": {"com.docker.compose.project": "web"}},
             "NetworkSettings": {
                 "Ports": {
                     "9000/tcp": [{"HostIp": "::", "HostPort": "9002"}],
@@ -687,7 +689,17 @@ _KUMA_INSPECT = json.dumps(
                 }
             },
         },
-        {"Name": "/web-db", "NetworkSettings": {"Ports": {}}},
+        {
+            "Name": "/web-db",
+            "Config": {"Labels": {"com.docker.compose.project": "web"}},
+            "NetworkSettings": {"Ports": {"5432/tcp": None}},
+        },
+        {
+            "Name": "/postgres",
+            "Config": {"Labels": {"com.docker.compose.project": "db"}},
+            "NetworkSettings": {"Ports": {"5432/tcp": None, "99/udp": None}},
+        },
+        {"Name": "/cli", "Config": {"Labels": {}}, "NetworkSettings": {"Ports": {}}},
     ]
 )
 
@@ -734,14 +746,17 @@ _needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="jq is not ins
 
 
 @_needs_jq
-def test_uptime_kuma_hook_sends_the_account_and_the_published_tcp_ports(tmp_path: Path) -> None:
+def test_uptime_kuma_hook_sends_the_account_and_the_ports_to_watch(tmp_path: Path) -> None:
     done, received = _run_kuma_hook(tmp_path, "created 1\n")
     assert "RESULT hook=uptime-kuma status=configured" in done.stdout
     assert "1 monitors added" in done.stdout
     assert json.loads(received.read_text()) == {
         "username": "o'brien",
         "password": "kuma-pass",
-        "targets": [{"host": "web", "port": 9000}],
+        "targets": [
+            {"host": "postgres", "port": 5432, "probe": True},
+            {"host": "web", "port": 9000, "probe": False},
+        ],
     }
     assert "network=app-network" in (tmp_path / "ps-args").read_text()
     assert "kuma-pass" not in (tmp_path / "exec-args").read_text()

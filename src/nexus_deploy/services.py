@@ -1116,6 +1116,11 @@ setTimeout(() => done("timeout", 1), 90000);
 const socket = io("http://localhost:3001", { reconnection: false });
 const ask = (event, ...args) => new Promise((resolve) => socket.emit(event, ...args, resolve));
 const monitors = new Promise((resolve) => socket.once("monitorList", resolve));
+const answers = ({ host, port }) => new Promise((resolve) => {
+  const probe = require("net").connect({ host, port, timeout: 3000 });
+  const end = (result) => { probe.destroy(); resolve(result); };
+  probe.on("connect", () => end(true)).on("timeout", () => end(false)).on("error", () => end(false));
+});
 socket.on("connect_error", () => done("unreachable", 1));
 socket.on("connect", async () => {
   const fresh = await ask("needSetup");
@@ -1127,10 +1132,12 @@ socket.on("connect", async () => {
   // Someone changed the password or switched two-factor login on. Theirs now.
   if (!login.ok) done(fresh ? "login-refused" : "foreign 0", fresh ? 1 : 0);
   const known = new Set(Object.values(await monitors).map((m) => m.name));
+  const nameOf = (target) => target.host + ":" + target.port;
+  const missing = input.targets.filter((target) => !known.has(nameOf(target)));
+  const wanted = await Promise.all(missing.map((target) => !target.probe || answers(target)));
   let added = 0;
-  for (const target of input.targets) {
-    const name = target.host + ":" + target.port;
-    if (known.has(name)) continue;
+  for (const target of missing.filter((_, index) => wanted[index])) {
+    const name = nameOf(target);
     const result = await ask("add", {
       type: "port", name, hostname: target.host, port: target.port,
       interval: 60, retryInterval: 60, maxretries: 2, resendInterval: 0, timeout: 48,
@@ -1157,6 +1164,10 @@ def render_uptime_kuma_hook(config: NexusConfig, env: BootstrapEnv) -> str:
     socket nor a way to the host. A monitor is known by its name, so a second
     run adds only what is missing.
 
+    A stack that publishes nothing there, such as Postgres or Kafka, is
+    checked on the ports its images declare. Images declare ports nobody uses,
+    so of those only the ones that accept a connection now get a monitor.
+
     An account that no longer accepts the generated password is left alone and
     reported as ``already-configured``.
 
@@ -1178,9 +1189,14 @@ uptime_kuma_hook() {{
     {wait}
     TARGETS=$(docker ps -q --filter network=app-network | xargs docker inspect 2>/dev/null | jq -c '
         [ .[] | (.Name | ltrimstr("/")) as $host
-          | (.NetworkSettings.Ports // {{}}) | to_entries[]
-          | select(.value != null and (.key | endswith("/tcp")))
-          | {{host: $host, port: (.key | split("/")[0] | tonumber)}} ]
+          | {{stack: (.Config.Labels["com.docker.compose.project"] // $host),
+             ports: [ (.NetworkSettings.Ports // {{}}) | to_entries[] | select(.key | endswith("/tcp"))
+                      | {{host: $host, port: (.key | split("/")[0] | tonumber),
+                         published: ((.value // []) | length > 0)}} ]}} ]
+        | group_by(.stack)
+        | map([ .[].ports[] ] | any(.[]; .published) as $published
+              | .[] | select(.published == $published)
+              | {{host, port, probe: ($published | not)}})
         | sort_by(.host, .port)' 2>/dev/null)
     if [ -z "$TARGETS" ]; then
         echo "  ⚠ uptime-kuma: could not list the running services" >&2
