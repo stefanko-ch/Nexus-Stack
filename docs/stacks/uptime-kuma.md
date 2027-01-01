@@ -23,7 +23,7 @@ A beautiful, self-hosted monitoring tool similar to "Uptime Robot":
 | Website | [uptime.kuma.pet](https://uptime.kuma.pet) |
 | Source | [GitHub](https://github.com/louislam/uptime-kuma) |
 
-> ✅ **Auto-configured:** Each spin-up creates the admin account and adds monitors for the running services. Credentials are available in Infisical.
+> ✅ **Auto-configured:** The spin-up creates the admin account when there is none, and adds monitors for the running services. Credentials are available in Infisical.
 
 ### The monitors
 

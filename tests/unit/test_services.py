@@ -13,6 +13,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -717,10 +718,10 @@ def _run_kuma_hook(
     (tmp_path / "answer").write_text(answer)
     stubs = {
         "docker": f"""#!/bin/bash
-case "$1" in
-    ps) echo "$@" > {tmp_path}/ps-args; echo c1 ;;
-    inspect) cat {tmp_path}/inspect.json ;;
-    exec) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer
+case "$*" in
+    "ps -q --filter network=app-network") echo c1; echo c2 ;;
+    "inspect c1 c2") cat {tmp_path}/inspect.json ;;
+    "exec "*) echo "$@" > {tmp_path}/exec-args; cat > {received}; cat {tmp_path}/answer
           grep -q '^[a-z]* [0-9]' {tmp_path}/answer ;;
 esac
 """,
@@ -758,7 +759,6 @@ def test_uptime_kuma_hook_sends_the_account_and_the_ports_to_watch(tmp_path: Pat
             {"host": "web", "port": 9000, "probe": False},
         ],
     }
-    assert "network=app-network" in (tmp_path / "ps-args").read_text()
     assert "kuma-pass" not in (tmp_path / "exec-args").read_text()
     assert "kuma-pass" not in done.stdout + done.stderr
 
@@ -797,6 +797,100 @@ def test_uptime_kuma_hook_waits_for_the_server(tmp_path: Path) -> None:
 def test_uptime_kuma_hook_without_a_password_is_skipped() -> None:
     script = render_uptime_kuma_hook(_make_config(kuma_admin_password=""), _make_env())
     assert script == 'echo "RESULT hook=uptime-kuma status=skipped-not-ready"\n'
+
+
+# Stands in for the server behind socket.io-client: answers from `state` and
+# writes down every event it was sent.
+_FAKE_SOCKET_IO = """
+const fs = require("fs"), path = require("path"), { EventEmitter } = require("events");
+const state = JSON.parse(fs.readFileSync(path.join(__dirname, "../../state.json")));
+exports.io = () => {
+  const socket = new EventEmitter(), receive = socket.emit.bind(socket);
+  socket.emit = (event, ...args) => {
+    const answer = args.pop();
+    fs.appendFileSync(path.join(__dirname, "../../events"), JSON.stringify([event, ...args]) + "\\n");
+    if (event === "needSetup") return answer(state.fresh);
+    const ok = !(state.refuse || []).includes(event);
+    if (event === "login" && ok) receive("monitorList", state.monitors || {});
+    answer({ ok });
+  };
+  setImmediate(() => receive(state.down ? "connect_error" : "connect"));
+  return socket;
+};
+"""
+
+
+def _run_kuma_setup(
+    tmp_path: Path, targets: list[dict[str, Any]], **state: Any
+) -> tuple[str, int, list[list[Any]]]:
+    """Run the setup script in Node against the fake server."""
+    module = tmp_path / "node_modules" / "socket.io-client"
+    module.mkdir(parents=True)
+    (module / "index.js").write_text(_FAKE_SOCKET_IO)
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    done = subprocess.run(
+        ["node", "-e", _UPTIME_KUMA_SETUP_JS],
+        input=json.dumps({"username": "admin", "password": "kuma-pass", "targets": targets}),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=tmp_path,
+    )
+    log = tmp_path / "events"
+    events = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return done.stdout.strip(), done.returncode, events
+
+
+_needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+_WEB = {"host": "web", "port": 9000, "probe": False}
+
+
+@_needs_node
+def test_uptime_kuma_setup_creates_the_account_and_the_monitors(tmp_path: Path) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as used, socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))  # not listening, so a connection is refused
+        targets = [_WEB] + [
+            {"host": "127.0.0.1", "port": s.getsockname()[1], "probe": True} for s in (used, unused)
+        ]
+        said, code, events = _run_kuma_setup(tmp_path, targets, fresh=True)
+        answering = used.getsockname()[1]
+    assert (said, code) == ("created 2", 0)
+    assert [event[0] for event in events] == ["needSetup", "setup", "login", "add", "add"]
+    assert events[1][1:] == ["admin", "kuma-pass"]
+    assert events[2][1] == {"username": "admin", "password": "kuma-pass", "token": ""}
+    monitors = [event[1] for event in events[3:]]
+    assert [(m["type"], m["name"], m["hostname"], m["port"]) for m in monitors] == [
+        ("port", "web:9000", "web", 9000),
+        ("port", f"127.0.0.1:{answering}", "127.0.0.1", answering),
+    ]
+
+
+@_needs_node
+def test_uptime_kuma_setup_adds_only_what_is_missing(tmp_path: Path) -> None:
+    targets = [_WEB, {**_WEB, "host": "late"}]
+    said, code, events = _run_kuma_setup(
+        tmp_path, targets, fresh=False, monitors={"1": {"name": "web:9000"}}
+    )
+    assert (said, code) == ("exists 1", 0)
+    assert [event[0] for event in events] == ["needSetup", "login", "add"]
+    assert events[2][1]["name"] == "late:9000"
+
+
+@_needs_node
+@pytest.mark.parametrize(
+    ("state", "said", "code"),
+    [
+        ({"fresh": False, "refuse": ["login"]}, "foreign 0", 0),
+        ({"fresh": True, "refuse": ["login"]}, "login-refused", 1),
+        ({"fresh": True, "refuse": ["setup"]}, "setup-refused", 1),
+        ({"fresh": True, "refuse": ["add"]}, "monitor-refused", 1),
+        ({"down": True}, "unreachable", 1),
+    ],
+)
+def test_uptime_kuma_setup_says_what_was_refused(
+    tmp_path: Path, state: dict[str, Any], said: str, code: int
+) -> None:
+    assert _run_kuma_setup(tmp_path, [_WEB], **state)[:2] == (said, code)
 
 
 def test_uptime_kuma_setup_script_survives_its_shell_quoting() -> None:
