@@ -178,7 +178,7 @@ cannot work here, because a stack is torn down and rebuilt on a
 schedule and nobody is standing by to paste a token each time.
 
 So Nexus-Stack uses **offline registration**. OpenTofu generates one
-40-character hex secret (`random_id.forgejo_runner_secret`) and both
+40-character hex secret (`random_bytes.forgejo_runner_secret`) and both
 sides receive it independently:
 
 - **Server side** — `forgejo forgejo-cli actions register --secret-stdin`, run

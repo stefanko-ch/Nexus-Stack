@@ -1220,7 +1220,7 @@ def _render_langfuse(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
 
     **ENCRYPTION_KEY is checked for shape, not only presence.** Langfuse
     validates exactly 64 characters and documents 256-bit hex; the Tofu
-    resource is ``random_id.langfuse_encryption_key.hex``, which produces
+    resource is ``random_bytes.langfuse_encryption_key.hex``, which produces
     lower-case hex. Anything else here means the value came from somewhere
     other than that resource, and the container would refuse to start.
 
@@ -1243,7 +1243,7 @@ def _render_langfuse(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
         raise ServiceEnvError(
             f"Langfuse enabled but {', '.join(missing)} empty — `tofu apply` in "
             "tofu/stack generates these (random_password.langfuse_* / "
-            "random_id.langfuse_encryption_key / random_uuid.langfuse_*) and "
+            "random_bytes.langfuse_*) and "
             "the same run pushes them to Infisical /langfuse; an empty value "
             "here means one of those did not complete, so check both steps in "
             "this run's log. Aborting to avoid a Langfuse whose stores fail "
@@ -1256,7 +1256,7 @@ def _render_langfuse(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
             "Langfuse enabled but LANGFUSE_ENCRYPTION_KEY is not 64 lower-case "
             "hex characters. Langfuse validates this at startup and the web "
             "container would exit. The value should come from "
-            "random_id.langfuse_encryption_key.hex in tofu/stack.",
+            "random_bytes.langfuse_encryption_key.hex in tofu/stack.",
         )
     if _empty(e.admin_email):
         raise ServiceEnvError(
@@ -2531,7 +2531,7 @@ def _render_zenml(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
 
 def _require_b64_32(stack: str, key: str, value: str | None) -> str:
     """A key that the application base64-decodes and needs as exactly 32
-    bytes, from a tofu random_id's b64_std. The message names the key,
+    bytes, from a tofu random_bytes' base64. The message names the key,
     never its value."""
     try:
         decoded = base64.b64decode(value or "", validate=True)
@@ -2540,7 +2540,7 @@ def _require_b64_32(stack: str, key: str, value: str | None) -> str:
     if len(decoded) != 32:
         raise ServiceEnvError(
             f"{stack} enabled but {key} is not the base64 of 32 bytes -- it comes "
-            "from a random_id with byte_length = 32 (b64_std)."
+            "from a random_bytes with length = 32 (base64)."
         )
     return value or ""
 
@@ -2630,7 +2630,7 @@ def _render_openbao(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
     """OpenBao: the static seal key and nexus-admin's password.
 
     The seal key must be 32 bytes, as 64 hex characters (tofu's
-    random_id.hex). Anything else and the server cannot unseal, which shows
+    random_bytes.hex). Anything else and the server cannot unseal, which shows
     only as a container stuck at 503; checking here names the cause.
     """
     secrets = {

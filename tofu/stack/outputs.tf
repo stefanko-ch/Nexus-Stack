@@ -221,17 +221,17 @@ output "secrets" {
     langfuse_redis_password      = random_password.langfuse_redis_password.result
     langfuse_nextauth_secret     = random_password.langfuse_nextauth_secret.result
     langfuse_salt                = random_password.langfuse_salt.result
-    langfuse_encryption_key      = random_id.langfuse_encryption_key.hex
+    langfuse_encryption_key      = random_bytes.langfuse_encryption_key.hex
     langfuse_admin_password      = random_password.langfuse_admin.result
-    langfuse_public_key          = "pk-lf-${random_uuid.langfuse_public_key.result}"
-    langfuse_secret_key          = "sk-lf-${random_uuid.langfuse_secret_key.result}"
+    langfuse_public_key          = "pk-lf-${join("-", regex(local.uuid_parts, random_bytes.langfuse_public_key.hex))}"
+    langfuse_secret_key          = "sk-lf-${join("-", regex(local.uuid_parts, random_bytes.langfuse_secret_key.hex))}"
 
     # Apache Airflow (workflow orchestration)
     airflow_admin_password = random_password.airflow_admin.result
     airflow_db_password    = random_password.airflow_db.result
     airflow_jwt_secret     = random_password.airflow_jwt_secret.result
     airflow_api_secret_key = random_password.airflow_api_secret_key.result
-    airflow_fernet_key     = random_id.airflow_fernet_key.b64_std
+    airflow_fernet_key     = random_bytes.airflow_fernet_key.base64
 
     # Temporal (durable workflow engine)
     temporal_db_password = random_password.temporal_db_password.result
@@ -315,7 +315,7 @@ output "secrets" {
 
     # NATS, OpenBao, Jena Fuseki, Zeppelin
     nats_password              = random_password.nats.result
-    openbao_unseal_key         = random_id.openbao_unseal_key.hex
+    openbao_unseal_key         = random_bytes.openbao_unseal_key.hex
     openbao_admin_password     = random_password.openbao_admin.result
     jena_fuseki_admin_password = random_password.jena_fuseki_admin.result
     zeppelin_admin_password    = random_password.zeppelin_admin.result
@@ -367,12 +367,12 @@ output "secrets" {
     testgen_password         = random_password.testgen.result
     testgen_decrypt_salt     = random_password.testgen_decrypt_salt.result
     testgen_decrypt_password = random_password.testgen_decrypt.result
-    testgen_jwt_key          = random_id.testgen_jwt_key.b64_std
+    testgen_jwt_key          = random_bytes.testgen_jwt_key.base64
     testgen_db_password      = random_password.testgen_db.result
     entropy_data_db_password = random_password.entropy_data_db.result
     marmot_admin_password    = random_password.marmot_admin.result
     marmot_db_password       = random_password.marmot_db.result
-    marmot_encryption_key    = random_id.marmot_encryption_key.b64_std
+    marmot_encryption_key    = random_bytes.marmot_encryption_key.base64
     evidently_secret         = random_password.evidently_secret.result
     odd_platform_password    = random_password.odd_platform.result
     odd_platform_db_password = random_password.odd_platform_db.result
@@ -451,12 +451,12 @@ output "secrets" {
 
     # Garage
     garage_admin_token = random_password.garage_admin_token.result
-    garage_rpc_secret  = random_id.garage_rpc_secret.hex
+    garage_rpc_secret  = random_bytes.garage_rpc_secret.hex
 
     # LakeFS
     lakefs_db_password      = random_password.lakefs_db.result
     lakefs_encrypt_secret   = random_password.lakefs_encrypt_secret.result
-    lakefs_admin_access_key = random_string.lakefs_admin_access_key.result
+    lakefs_admin_access_key = random_password.lakefs_admin_access_key.result
     lakefs_admin_secret_key = random_password.lakefs_admin_secret_key.result
 
     # Filestash
@@ -471,7 +471,7 @@ output "secrets" {
     openmetadata_admin_password   = random_password.openmetadata_admin.result
     openmetadata_db_password      = random_password.openmetadata_db.result
     openmetadata_airflow_password = random_password.openmetadata_airflow.result
-    openmetadata_fernet_key       = random_id.openmetadata_fernet_key.b64_std
+    openmetadata_fernet_key       = random_bytes.openmetadata_fernet_key.base64
 
     # Gitea
     gitea_admin_password = random_password.gitea_admin.result
@@ -484,7 +484,7 @@ output "secrets" {
     forgejo_db_password    = random_password.forgejo_db.result
     # 40 hex chars — the format Forgejo's offline runner registration
     # requires. Shared verbatim by both halves of that handshake.
-    forgejo_runner_secret = random_id.forgejo_runner_secret.hex
+    forgejo_runner_secret = random_bytes.forgejo_runner_secret.hex
     # Cloudflare Access service token for an external management plane.
     # Empty unless enable_forgejo_service_token is on — `_filter_empty` in
     # infisical.py then pushes nothing, rather than pushing two blanks.

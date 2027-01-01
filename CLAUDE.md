@@ -533,6 +533,7 @@ When adding a new Docker stack, **all locations must be updated**:
 
 8. **Add admin credentials (if service has admin UI):**
    - Add `random_password.<service>_admin` resource in `tofu/stack/main.tf`
+   - For a key with a fixed format (hex, base64) use `random_bytes`. **Never `random_id`, `random_uuid` or `random_string` for a credential:** OpenTofu prints their values, in the plan and as `[id=…]`, into a public log. `tests/unit/test_generated_secrets.py` enforces it
    - Add password to `secrets` output in `tofu/stack/outputs.tf`
    - Add auto-setup hook to `src/nexus_deploy/services.py` (the
      services-configure phase dispatch loop)

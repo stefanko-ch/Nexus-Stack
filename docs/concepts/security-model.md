@@ -144,6 +144,14 @@ Repository secrets cannot be read back through the UI or the API, and the runner
 masks them in logs. That protects against accidents, not against intent: **anyone
 who can push a workflow to the repository can make it print those secrets.**
 
+The masking covers repository secrets only. The credentials OpenTofu generates
+for a stack are marked as sensitive instead, so its output shows `(sensitive
+value)`. In releases up to 0.96.0 that was not true of twelve keys, among them the
+tunnel's secret, OpenBao's unseal key and the Langfuse API keys: they are readable
+in the logs of earlier spin-ups and teardowns, which anyone can open when the
+repository is public. A teardown followed by a spin-up on a newer release replaces
+them all.
+
 So the question that decides who controls your infrastructure is not who can view a
 settings page. It is who can push to the repository and who can approve a pull
 request.
