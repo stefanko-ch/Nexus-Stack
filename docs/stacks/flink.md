@@ -14,6 +14,7 @@ Apache Flink provides a framework for stateful computations over data streams an
 |---------|-------|
 | Default Port | `8081` (JobManager Web UI + REST API) |
 | RPC Port | `6123` (internal only) |
+| SQL Gateway | `http://flink-sql-gateway:8083` (internal only) |
 | Suggested Subdomain | `flink` |
 | Public Access | No (cluster management) |
 | Website | [flink.apache.org](https://flink.apache.org) |
@@ -25,6 +26,7 @@ Apache Flink provides a framework for stateful computations over data streams an
 |-----------|-------|---------|
 | `flink-jobmanager` | `nexus-flink:1.20.1` | Cluster manager + Web UI (port 8081) |
 | `flink-taskmanager` | `nexus-flink:1.20.1` | Task executor (connects to JobManager on 6123) |
+| `flink-sql-gateway` | `nexus-flink:1.20.1` | REST API for Flink SQL (port 8083, `app-network` only) |
 
 > **Custom image:** Based on the Docker Library `flink` image (multi-arch: amd64 + arm64) with the Kafka SQL and Apache Fluss connectors baked in. Note: `apache/flink` is amd64-only and does not work on ARM servers.
 
@@ -64,9 +66,10 @@ Docker resource limits prevent Flink from consuming all server resources:
 |-----------|-----------|-------------|-------------|-----------------|
 | `flink-jobmanager` | 1 | 1 GB | 0.25 | 256 MB |
 | `flink-taskmanager` | 2 | 4 GB | 0.5 | 512 MB |
-| **Total** | **3** | **5 GB** | **0.75** | **768 MB** |
+| `flink-sql-gateway` | 1 | 1 GB | 0.1 | 256 MB |
+| **Total** | **4** | **6 GB** | **0.85** | **1 GB** |
 
-On a cax31 (8 vCPU, 16 GB RAM) this leaves 5 CPU and 11 GB RAM for other services.
+On a cx43 (8 vCPU, 16 GB RAM) this leaves 4 CPU and 10 GB RAM for other services. The SQL Gateway used about 130 MB after its start and about 280 MB after a handful of queries.
 
 ### Usage
 
@@ -132,6 +135,61 @@ CREATE CATALOG fluss WITH (
 ```
 
 The password is in Infisical (folder `fluss`). The connector version matches the Fluss server version; change both together.
+
+### SQL Gateway
+
+The SQL Gateway takes Flink SQL over a REST API and runs it on this cluster, so a notebook, a script or another stack can use Flink SQL without the SQL client. Containers on `app-network`, such as Marimo, Jupyter and code-server, reach it at `http://flink-sql-gateway:8083`.
+
+It has no login, and therefore no public address. This Python script needs nothing beyond the standard library:
+
+```python
+import json
+import time
+import urllib.request
+
+GATEWAY = "http://flink-sql-gateway:8083"
+
+
+def call(method, path, body=None):
+    request = urllib.request.Request(
+        GATEWAY + path,
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)
+
+
+def run(session, sql):
+    """Run one statement and return its rows."""
+    operation = call("POST", f"/v1/sessions/{session}/statements", {"statement": sql})["operationHandle"]
+    path = f"/v1/sessions/{session}/operations/{operation}/result/0"
+    rows = []
+    while path:
+        page = call("GET", path)
+        rows += [row["fields"] for row in page.get("results", {}).get("data", [])]
+        path = page.get("nextResultUri")
+        if page["resultType"] == "NOT_READY":
+            time.sleep(0.5)
+    return rows
+
+
+session = call("POST", "/v1/sessions", {"properties": {"execution.runtime-mode": "batch"}})["sessionHandle"]
+try:
+    print(run(session, "SELECT name, COUNT(*) FROM (VALUES ('a'), ('b'), ('a')) AS t(name) GROUP BY name"))
+finally:
+    call("DELETE", f"/v1/sessions/{session}")
+```
+
+It prints `[['a', 2], ['b', 1]]`. The Kafka and Fluss connectors work here too, because the gateway runs the same image as the cluster.
+
+- **Errors:** a statement Flink rejects answers with HTTP 500, and the reason is in the response body. In Python, catch `urllib.error.HTTPError` and print `error.read().decode()`.
+- **Tables belong to the session.** A table created in one session is unknown in the next one, unless it lives in a catalog such as Fluss. Without requests, a session ends after ten minutes.
+- **Closing a session** cancels a `SELECT` that is still running. An `INSERT INTO` keeps running: `SHOW JOBS` lists it, and `STOP JOB '<id>'` ends it.
+- **Each running job takes a task slot**, and there are two by default. When both are taken, the next statement waits until a job ends or is stopped.
+
+The [REST endpoint reference](https://nightlies.apache.org/flink/flink-docs-release-1.20/docs/dev/table/sql-gateway/rest/) lists every call.
 
 ### Connecting from Other Services
 

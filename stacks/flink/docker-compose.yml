@@ -4,7 +4,8 @@
 # Access via: https://flink.${domain} (JobManager Web UI)
 # Apache Flink provides a framework for stateful computations over data streams
 # and batch datasets. This stack runs a standalone cluster with one JobManager
-# and one TaskManager.
+# and one TaskManager, plus the SQL Gateway: a REST API that takes Flink SQL
+# from other stacks at http://flink-sql-gateway:8083.
 #
 # IMAGE: Custom image based on the official Docker Library flink image
 # (multi-arch: amd64 + arm64). Includes the Kafka SQL connector JAR so Flink
@@ -15,6 +16,9 @@
 # SECURITY:
 # - Protected by Cloudflare Access (email OTP authentication)
 # - No authentication on Flink itself (relies on Cloudflare Access)
+# - The SQL Gateway has no authentication either, so it publishes no port and
+#   has no public address. Only containers on app-network reach it, and those
+#   already reach the JobManager's REST API, which runs any job it is given.
 # =============================================================================
 
 services:
@@ -85,6 +89,44 @@ services:
         reservations:
           cpus: "0.5"
           memory: 512m
+
+  flink-sql-gateway:
+    build: .
+    image: ${IMAGE_FLINK:-nexus-flink:1.20.1}
+    container_name: flink-sql-gateway
+    hostname: flink-sql-gateway
+    restart: unless-stopped
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        rest.address: flink-jobmanager
+        rest.port: 8081
+        sql-gateway.endpoint.rest.address: flink-sql-gateway
+        sql-gateway.endpoint.rest.bind-address: 0.0.0.0
+        sql-gateway.endpoint.rest.port: 8083
+    # No env_file: .env holds the object-storage keys, which the gateway does
+    # not use.
+    command: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
+    networks:
+      - app-network
+      - flink-internal
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
+        reservations:
+          cpus: "0.1"
+          memory: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/v1/info || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
 networks:
   app-network:
