@@ -72,7 +72,9 @@ public class R2TemporaryCredentialGeneratorTest {
 
   private static void grantsWriteOnlyForUpdate() throws Exception {
     check(scope(READ).equals("object-read-only"), "SELECT does not give a read-only token");
+    check(scope(Set.of()).equals("object-read-only"), "no privilege does not give a read-only token");
     check(scope(WRITE).equals("object-read-write"), "UPDATE does not give write access");
+    check(scope(Set.of(Privilege.UPDATE)).equals("object-read-write"), "UPDATE alone gives no write access");
   }
 
   private static String scope(Set<Privilege> privileges) throws Exception {
