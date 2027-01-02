@@ -2892,10 +2892,12 @@ def test_budibase_gets_the_admin_that_infisical_shows(
     from nexus_deploy.service_env import _render_budibase
 
     folder = next(f for f in compute_folders(full_config, full_env) if f.name == "budibase")
-    assert _render_budibase(full_config, full_env).env_vars == {
+    rendered = _render_budibase(full_config, full_env)
+    assert rendered.env_vars == {
         "BB_ADMIN_USER_EMAIL": folder.secrets["BUDIBASE_USERNAME"],
         "BB_ADMIN_USER_PASSWORD": folder.secrets["BUDIBASE_PASSWORD"],
     }
+    assert rendered.mode == 0o600
 
 
 def test_every_stack_that_reads_an_env_file_gets_one() -> None:

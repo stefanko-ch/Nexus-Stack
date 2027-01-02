@@ -3936,6 +3936,7 @@ def _render_budibase(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
             "BB_ADMIN_USER_EMAIL": e.admin_email or "",
             "BB_ADMIN_USER_PASSWORD": c.budibase_admin_password or "",
         },
+        mode=0o600,
     )
 
 
