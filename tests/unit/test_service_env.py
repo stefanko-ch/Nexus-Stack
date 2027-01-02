@@ -1297,7 +1297,7 @@ def test_langfuse_raises_on_any_empty_secret(
         "0123456789abcdef" * 3,  # 48 chars: right alphabet, wrong length
         "0123456789abcdef" * 4 + "0",  # 65 chars
         "g" * 64,  # right length, not hex
-        "0123456789ABCDEF" * 4,  # upper case: not what random_id.hex emits
+        "0123456789ABCDEF" * 4,  # upper case: not what random_bytes.hex emits
     ],
 )
 def test_langfuse_rejects_a_malformed_encryption_key(
@@ -1305,7 +1305,7 @@ def test_langfuse_rejects_a_malformed_encryption_key(
 ) -> None:
     """Langfuse validates ENCRYPTION_KEY at startup (exactly 64 characters,
     documented as 256-bit hex). A value of any other shape did not come from
-    `random_id.langfuse_encryption_key.hex`, so fail here with that pointer
+    `random_bytes.langfuse_encryption_key.hex`, so fail here with that pointer
     rather than let the web container exit on its own schema."""
     from nexus_deploy.service_env import _render_langfuse
 
@@ -5267,7 +5267,7 @@ def test_nats_openbao_fuseki_zeppelin_refuse_bad_secrets(
     [
         "0123456789abcdef" * 2,  # 16 bytes: too short for AES-256
         "0123456789abcdef" * 5,  # 40 bytes
-        "0123456789ABCDEF" * 4,  # random_id.hex is lower case
+        "0123456789ABCDEF" * 4,  # random_bytes.hex is lower case
         "g123456789abcdef" * 4,  # not hex
     ],
 )

@@ -178,7 +178,7 @@ cannot work here, because a stack is torn down and rebuilt on a
 schedule and nobody is standing by to paste a token each time.
 
 So Nexus-Stack uses **offline registration**. OpenTofu generates one
-40-character hex secret (`random_id.forgejo_runner_secret`) and both
+40-character hex secret (`random_bytes.forgejo_runner_secret`) and both
 sides receive it independently:
 
 - **Server side** — `forgejo forgejo-cli actions register --secret-stdin`, run
@@ -190,6 +190,17 @@ Neither call contacts the other, so the order does not matter. If the
 runner starts first it simply fails to authenticate, and the restart
 policy brings it back until the server knows the secret. Both calls are
 idempotent, which is what makes them safe to repeat on every spin-up.
+
+The secret is new after every teardown, while Forgejo's database is restored
+with the runners it already knew. Their secrets would stay valid, so the
+deploy phase also deletes every other runner named `nexus-runner`. Runners
+with another name are left alone.
+
+That phase only runs while the runner is enabled. If you have switched the
+runner off, its last registration stays valid: delete `nexus-runner` under
+Site Administration → Actions → Runners. Do this after a teardown and
+spin-up. Forgejo does not accept a deleted runner again, so on the same
+server the runner could not be switched back on.
 
 On the **server** side the secret never appears in a process argument:
 the registration script travels over SSH stdin, and the value reaches
