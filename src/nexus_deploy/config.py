@@ -285,6 +285,7 @@ _FIELDS: tuple[tuple[str, str, str], ...] = (
     ("WIKIJS_DB_PASS", "wikijs_db_password", ""),
     ("WOODPECKER_AGENT_SECRET", "woodpecker_agent_secret", ""),
     ("NOCODB_ADMIN_PASS", "nocodb_admin_password", ""),
+    ("BUDIBASE_ADMIN_PASS", "budibase_admin_password", ""),
     ("NOCODB_DB_PASS", "nocodb_db_password", ""),
     ("NOCODB_JWT_SECRET", "nocodb_jwt_secret", ""),
     ("DINKY_ADMIN_PASS", "dinky_admin_password", ""),
@@ -549,6 +550,7 @@ class NexusConfig(BaseModel):
     wikijs_db_password: str | None = None
     woodpecker_agent_secret: str | None = None
     nocodb_admin_password: str | None = None
+    budibase_admin_password: str | None = None
     nocodb_db_password: str | None = None
     nocodb_jwt_secret: str | None = None
     dinky_admin_password: str | None = None

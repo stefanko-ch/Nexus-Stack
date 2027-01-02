@@ -24,9 +24,17 @@ Budibase is a low-code development platform for creating internal business appli
 | Website | [budibase.com](https://budibase.com) |
 | Source | [GitHub](https://github.com/Budibase/budibase) |
 
-### First-Time Setup
+### Usage
 
-On first access, Budibase prompts you to create an admin account. No pre-configured credentials are needed.
+1. Enable the service in the Control Plane
+2. Open `https://budibase.YOUR_DOMAIN`
+3. Sign in:
+   - Email: your admin email, in Infisical as `BUDIBASE_USERNAME`
+   - Password: from Infisical (`BUDIBASE_PASSWORD`, folder `budibase`)
+
+Budibase creates this account while it starts. An account that already has the same
+email keeps its password, so on a stack where you created one by hand, keep using the
+password you chose.
 
 ### Persistent Data
 
