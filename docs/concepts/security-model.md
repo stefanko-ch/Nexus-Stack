@@ -148,6 +148,13 @@ So the question that decides who controls your infrastructure is not who can vie
 settings page. It is who can push to the repository and who can approve a pull
 request.
 
+GitHub masks only what it knows to be a secret. So on a public repository, the
+workflow **CI: Scan run logs for secrets** reads the log of every finished
+lifecycle run and warns when it finds something that looks like a credential. The
+warning names the job, the line and the rule, never the value. It is a heuristic:
+check the line, and if it is a real credential, delete the run's log and replace the
+credential.
+
 ## When you open a port on purpose
 
 TCP services — a Kafka broker, Postgres, an S3 API — cannot be reached through an

@@ -64,6 +64,7 @@ Nexus-Stack/
 │       ├── destroy-all.yml     # Destroy workflow (full cleanup)
 │       ├── update-from-upstream.yml # Moves a torn-down instance to a release
 │       ├── release-gate.yml    # Lifecycle test of the proven stacks (spin-up, teardown, spin-up)
+│       ├── scan-run-logs.yml   # Warns when a finished run printed a credential
 │       ├── stack-image-builds.yaml # PR check: builds changed stack images, runs image-test.sh
 │       └── release.yml         # Release workflow
 ├── tofu/                       # OpenTofu/Terraform configuration

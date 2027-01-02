@@ -1,0 +1,55 @@
+name: "CI: Scan run logs for secrets"
+
+# Looks through the log of a finished run for credentials that GitHub did not
+# mask, and warns. It runs after the run it reads, so it slows nothing down.
+#
+# GitHub starts a `workflow_run` workflow only from the default branch, and it
+# matches by display name: renaming a workflow below without changing this list
+# switches the scan off silently. tests/unit/test_scan_run_log.py fails then.
+on:
+  workflow_run:
+    workflows:
+      - "Setup: First-Time Deploy"
+      - "Setup: Control Plane"
+      - "Lifecycle: Spin Up"
+      - "Lifecycle: Teardown"
+      - "⚠️ Destroy All Infrastructure"
+      - "Ops: Toggle Silent Mode"
+      - "Ops: Update from Upstream"
+      - "Release Gate: Lifecycle test of the proven stacks"
+      - "Docs: Sync to Website"
+      - "CI: Release Please"
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  scan:
+    name: Scan
+    # A private repository's logs are not public, and its minutes cost money.
+    if: >-
+      github.server_url == 'https://github.com'
+      && !github.event.repository.private
+      && github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Scan the log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          echo "Scanning $RUN_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/logs" > "$RUNNER_TEMP/run.zip"
+          python3 .github/scripts/scan-run-log.py "$RUNNER_TEMP/run.zip"
