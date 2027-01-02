@@ -47,6 +47,18 @@ RUN javac --release 17 \
  && cd /out \
  && jar cf /nexus-uc-credentials.jar . \
  && jar tf /nexus-uc-credentials.jar
+# A mistake in the class shows only when a query runs, so its test runs here.
+# The values are made up; nothing connects to R2.
+COPY credentials/R2TemporaryCredentialGeneratorTest.java /src/
+RUN export R2_ACCOUNT_ID=account R2_ENDPOINT_HOST=account.eu.r2.cloudflarestorage.com \
+      R2_ACCESS_KEY_ID=parent-id R2_SECRET_ACCESS_KEY=parent-secret R2_TOKEN_TTL_SECONDS=900 \
+ && credential_test() { \
+      java -cp "/out:$(cat /home/unitycatalog/server/target/classpath)" \
+        /src/R2TemporaryCredentialGeneratorTest.java "$@"; \
+    } \
+ && credential_test \
+ && (unset R2_ENDPOINT_HOST && credential_test R2_ENDPOINT_HOST) \
+ && (export R2_TOKEN_TTL_SECONDS=0 && credential_test R2_TOKEN_TTL_SECONDS)
 
 FROM unitycatalog/unitycatalog:v0.6.0
 USER root
