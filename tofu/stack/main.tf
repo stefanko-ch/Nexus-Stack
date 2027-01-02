@@ -1480,6 +1480,12 @@ resource "random_password" "woodpecker_agent_secret" {
   special = false
 }
 
+# Budibase admin password
+resource "random_password" "budibase_admin" {
+  length  = 24
+  special = false
+}
+
 # NocoDB admin password
 resource "random_password" "nocodb_admin" {
   length  = 24

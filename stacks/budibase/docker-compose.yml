@@ -15,6 +15,7 @@ services:
     restart: unless-stopped
     ports:
       - "8096:80"
+    env_file: .env
     deploy:
       resources:
         limits:

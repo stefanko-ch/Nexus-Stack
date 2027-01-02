@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import yaml
 from syrupy.assertion import SnapshotAssertion
 
 from nexus_deploy.config import NexusConfig, service_host
@@ -181,6 +182,7 @@ def full_config() -> NexusConfig:
         wikijs_db_password="wiki-db",
         woodpecker_agent_secret="wp-agent-sec",
         nocodb_admin_password="nocodb-admin",
+        budibase_admin_password="budibase-admin",
         nocodb_db_password="nocodb-db",
         nocodb_jwt_secret="nocodb-jwt",
         dinky_admin_password="dinky-pw",
@@ -2881,6 +2883,44 @@ def test_appsmith_skipped_when_salt_missing(
     config = full_config.model_copy(update={"appsmith_encryption_salt": ""})
     rendered = _render_appsmith(config, full_env)
     assert rendered.skip_reason is not None
+
+
+def test_budibase_gets_the_admin_that_infisical_shows(
+    full_config: NexusConfig, full_env: BootstrapEnv
+) -> None:
+    from nexus_deploy.infisical import compute_folders
+    from nexus_deploy.service_env import _render_budibase
+
+    folder = next(f for f in compute_folders(full_config, full_env) if f.name == "budibase")
+    assert _render_budibase(full_config, full_env).env_vars == {
+        "BB_ADMIN_USER_EMAIL": folder.secrets["BUDIBASE_USERNAME"],
+        "BB_ADMIN_USER_PASSWORD": folder.secrets["BUDIBASE_PASSWORD"],
+    }
+
+
+def test_every_stack_that_reads_an_env_file_gets_one() -> None:
+    """Compose refuses to start a stack whose ``env_file`` does not exist."""
+    stacks = Path(__file__).resolve().parents[2] / "stacks"
+    reads = {
+        path.parent.name
+        for path in stacks.glob("*/docker-compose.yml")
+        if any("env_file" in s for s in yaml.safe_load(path.read_text())["services"].values())
+    }
+    assert "budibase" in reads
+    assert reads - {spec.service_name for spec in _SPECS} == set()
+
+
+@pytest.mark.parametrize("missing", ["password", "email"])
+def test_budibase_skipped_without_a_complete_admin(
+    full_config: NexusConfig, full_env: BootstrapEnv, missing: str
+) -> None:
+    from nexus_deploy.service_env import _render_budibase
+
+    if missing == "password":
+        full_config = full_config.model_copy(update={"budibase_admin_password": ""})
+    else:
+        full_env = dataclasses.replace(full_env, admin_email="")
+    assert _render_budibase(full_config, full_env).skip_reason is not None
 
 
 def test_nocodb_skipped_when_jwt_missing(full_config: NexusConfig, full_env: BootstrapEnv) -> None:

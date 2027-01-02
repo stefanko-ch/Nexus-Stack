@@ -31,6 +31,10 @@
       'BOOKSTACK_EMAIL': 'user@snapshot.test',
       'BOOKSTACK_PASSWORD': 'bookstack_admin_password-VALUE',
     }),
+    'budibase': dict({
+      'BUDIBASE_PASSWORD': 'budibase_admin_password-VALUE',
+      'BUDIBASE_USERNAME': 'admin@snapshot.test',
+    }),
     'bytebase': dict({
       'BYTEBASE_DB_PASSWORD': 'bytebase_db_password-VALUE',
       'BYTEBASE_EMAIL': 'user@snapshot.test',

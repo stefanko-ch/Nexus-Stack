@@ -1764,6 +1764,17 @@ def compute_folders(config: NexusConfig, env: BootstrapEnv) -> list[FolderSpec]:
     )
     folders.append(
         FolderSpec(
+            "budibase",
+            _filter_empty(
+                {
+                    "BUDIBASE_USERNAME": env.admin_email,
+                    "BUDIBASE_PASSWORD": config.budibase_admin_password,
+                }
+            ),
+        )
+    )
+    folders.append(
+        FolderSpec(
             "appsmith",
             _filter_empty(
                 {

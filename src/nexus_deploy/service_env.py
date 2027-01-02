@@ -3926,6 +3926,19 @@ def _render_nocodb(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
     )
 
 
+def _render_budibase(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
+    """Budibase creates this admin itself while it starts. An account that
+    already has the address keeps its password."""
+    if _empty(c.budibase_admin_password) or _empty(e.admin_email):
+        return RenderedEnv(skip_reason="BUDIBASE_ADMIN_PASS + ADMIN_EMAIL both required")
+    return RenderedEnv(
+        env_vars={
+            "BB_ADMIN_USER_EMAIL": e.admin_email or "",
+            "BB_ADMIN_USER_PASSWORD": c.budibase_admin_password or "",
+        },
+    )
+
+
 def _render_dify(c: NexusConfig, e: BootstrapEnv) -> RenderedEnv:
     """Dual guard: DIFY_DB_PASS + DIFY_ADMIN_PASS both required."""
     if _empty(c.dify_db_password) or _empty(c.dify_admin_password):
@@ -4093,6 +4106,7 @@ _SPECS: tuple[EnvSpec, ...] = (
     EnvSpec("wikijs", _is_enabled("wikijs"), _render_wikijs),
     EnvSpec("appsmith", _is_enabled("appsmith"), _render_appsmith),
     EnvSpec("nocodb", _is_enabled("nocodb"), _render_nocodb),
+    EnvSpec("budibase", _is_enabled("budibase"), _render_budibase),
     EnvSpec("dify", _is_enabled("dify"), _render_dify),
 )
 
