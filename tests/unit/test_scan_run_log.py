@@ -37,6 +37,7 @@ def scan(
         capture_output=True,
         text=True,
         check=False,
+        timeout=20,
         env={"GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md")},
     )
 
@@ -58,6 +59,7 @@ def scan(
         ),
         (f"GRAFANA_PASSWORD={MIXED}", MIXED, "value assigned to a secret-shaped name"),
         (f'  "api_key": "{MIXED.lower()}"', MIXED.lower(), "value assigned to"),
+        (f"env: GRAFANA_PASSWORD={MIXED}", MIXED, "value assigned to"),
         (f"postgresql://nexus:{MIXED}@db:5432/x", MIXED, "password in a URL"),
         (f"+ b64_std = {MIXED}{MIXED}=", MIXED, "long random string"),
     ],
@@ -85,6 +87,7 @@ def test_a_secret_is_reported_without_showing_it(
         "random_id.tunnel_secret: Refreshing state... [id=***]",
         'cloudflare_record.a["x"]: Refreshing state... [id=0123456789abcdef0123456789abcdef]',
         "  PROBE_TOKEN: gate-51356652274-1",
+        "scripts/set-repo-secret.sh: 12:a_long_word_with_1_digit",
         'UNIFIED_TOKEN_NAME="nexus-example-ch-r2-2"',
         "ssh_private_key_path = ~/.ssh/id_ed25519_nexus2",
         f"#9 sha256:{HEX * 4}",
@@ -113,6 +116,11 @@ def test_a_long_log_with_almost_nothing_masked_is_reported(
 ) -> None:
     result = scan(tmp_path, *["***"] * masked, *["x"] * (500 - masked))
     assert ("masking may be broken" in result.stdout) is warns
+
+
+@pytest.mark.parametrize("word", ["x", "token_", "-", "a+", "a:"])
+def test_a_very_long_line_does_not_stall_the_scan(tmp_path: Path, word: str) -> None:
+    assert "1 lines" in scan(tmp_path, word * 20_000).stdout
 
 
 def test_an_archive_without_a_job_log_fails(tmp_path: Path) -> None:
