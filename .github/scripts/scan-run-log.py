@@ -34,8 +34,12 @@ KNOWN_FORMATS = re.compile(
     r"|\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10}"
 )
 # The ID of random_id, random_uuid and random_string is the generated value.
-# random_password has the ID "none".
-GENERATED = re.compile(r"\brandom_\w+\.\S+: .*\[id=(?!none\]|\*\*\*)")
+# random_password has the ID "none". A plan shows the value once more, under the
+# names that only these resources have.
+GENERATED = re.compile(
+    r"\brandom_\w+\.\S+: .*\[id=(?!none\]|\*\*\*)"
+    r"|^\s*[-+~]\s+(?:hex|dec|b64_std|b64_url|result)\s+=\s+\"(?!\*\*\*)"
+)
 # Any assignment first, its name second: one pattern for both takes minutes on a
 # single long line.
 ASSIGNMENT = re.compile(
@@ -50,12 +54,14 @@ URL_PASSWORD = re.compile(r"\b[a-z][a-z0-9+]{1,20}://[^\s/:@]*:(?P<value>[^\s/@]
 LONG = re.compile(r"(?<![\w+/=.-])[\w+/-]{32,}={0,2}(?![\w+/-])")
 
 # Long strings that are no secret: checksums, SSH public keys, package paths and
-# the reference number of an error page of GitHub's cache.
+# the reference number of an error page of GitHub's cache. Only the match itself is
+# left out of the search, not the rest of its line.
 BENIGN = re.compile(
-    r"\bsha(?:256|512)[:-]|\b(?:ssh-(?:rsa|ed25519)|ecdsa-sha2-nistp256) "
-    r"|^[./]+/\S+@|Our services aren't available right now",
+    r"\bsha(?:256|512)[:-][\w+/=-]+|\b(?:ssh-(?:rsa|ed25519)|ecdsa-sha2-nistp256) [\w+/=]+"
+    r"|^[./]+/\S+@|Our services aren't available right now.*",
     re.IGNORECASE,
 )
+HEX = re.compile(r"[0-9a-f]+", re.IGNORECASE)
 CACHE_KEY = re.compile(r"^(?:\w+-)+[0-9a-f]{40,64}$")
 # The release gate names its artefacts after its run. Public by design.
 GATE_TOKEN = re.compile(r"^gate-\d+-\d+$")
@@ -77,6 +83,19 @@ def is_random(value: str) -> bool:
     )
 
 
+def looks_generated(text: str) -> bool:
+    """Whether a long string is random, and not one of the many public IDs.
+
+    Lower-case hex stays out, and so does lower case with separators: commits,
+    checksums, UUIDs and Cloudflare's IDs look the same, about ninety per run.
+    """
+    if not is_random(text) or CACHE_KEY.match(text):
+        return False
+    if re.search(r"[a-z]", text) and re.search(r"[A-Z]", text):
+        return True
+    return text.isalnum() and not HEX.fullmatch(text)
+
+
 def assigns_secret(assignment: re.Match[str]) -> bool:
     name = assignment["name"].rsplit(".", 1)[-1]
     return bool(
@@ -95,15 +114,8 @@ def rules_for(line: str) -> Iterator[str]:
         yield "value assigned to a secret-shaped name"
     if any("*" not in m["value"] and "$" not in m["value"] for m in URL_PASSWORD.finditer(line)):
         yield "password in a URL"
-    if BENIGN.search(line):
-        return
-    for match in LONG.finditer(line):
-        text = match[0]
-        if CACHE_KEY.match(text):
-            continue
-        if is_random(text) and re.search(r"[a-z]", text) and re.search(r"[A-Z]", text):
-            yield "long random string"
-            return
+    if any(looks_generated(m[0]) for m in LONG.finditer(BENIGN.sub(" ", line))):
+        yield "long random string"
 
 
 def jobs(archive: str) -> Iterator[tuple[str, list[str]]]:
@@ -138,7 +150,7 @@ def main() -> None:
 
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a", encoding="utf-8") as file:
-            file.write("".join(f"- {entry}\n" for entry in report) or "No secrets found.\n")
+            file.write("".join(f"- {entry}\n" for entry in report) or "Nothing that looks like a secret.\n")
 
 
 if __name__ == "__main__":
