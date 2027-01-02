@@ -80,10 +80,12 @@ public class R2TemporaryCredentialGeneratorTest {
   }
 
   private static void signsWhatR2Verifies() throws Exception {
-    long before = Instant.now().getEpochSecond();
     Credentials minted = mint(READ, "s3://lake/data/tbl");
     String jwt = jwt(minted);
     JsonNode claims = claims(minted);
+
+    JsonNode header = json(jwt.split("\\.")[0]);
+    check(header.get("alg").asText().equals("HS256"), "the token names another algorithm");
 
     String input = jwt.substring(0, jwt.lastIndexOf('.'));
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -103,7 +105,8 @@ public class R2TemporaryCredentialGeneratorTest {
     check(claims.get("aud").asText().equals(env("R2_ENDPOINT_HOST")), "wrong endpoint");
     long issued = claims.get("iat").asLong();
     long expires = claims.get("exp").asLong();
-    check(issued >= before && issued <= Instant.now().getEpochSecond(), "wrong issue time");
+    // A minute either way, so that a clock correction does not fail the build.
+    check(Math.abs(issued - Instant.now().getEpochSecond()) <= 60, "wrong issue time");
     check(expires - issued == Long.parseLong(env("R2_TOKEN_TTL_SECONDS")), "wrong lifetime");
     check(minted.expiration().getEpochSecond() == expires, "the client is told another expiry");
   }
@@ -157,7 +160,11 @@ public class R2TemporaryCredentialGeneratorTest {
   }
 
   private static JsonNode claims(Credentials minted) throws Exception {
-    return new ObjectMapper().readTree(Base64.getUrlDecoder().decode(jwt(minted).split("\\.")[1]));
+    return json(jwt(minted).split("\\.")[1]);
+  }
+
+  private static JsonNode json(String part) throws Exception {
+    return new ObjectMapper().readTree(Base64.getUrlDecoder().decode(part));
   }
 
   private static String env(String name) {
