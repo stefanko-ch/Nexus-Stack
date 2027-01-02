@@ -196,6 +196,12 @@ with the runners it already knew. Their secrets would stay valid, so the
 deploy phase also deletes every other runner named `nexus-runner`. Runners
 with another name are left alone.
 
+That phase only runs while the runner is enabled. If you have switched the
+runner off, its last registration stays valid: delete `nexus-runner` under
+Site Administration → Actions → Runners. Do this after a teardown and
+spin-up. Forgejo does not accept a deleted runner again, so on the same
+server the runner could not be switched back on.
+
 On the **server** side the secret never appears in a process argument:
 the registration script travels over SSH stdin, and the value reaches
 `forgejo-cli` through `--secret-stdin` rather than a flag.

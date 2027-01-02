@@ -150,7 +150,12 @@ value)`. In releases up to 0.96.0 that was not true of twelve keys, among them t
 tunnel's secret, OpenBao's unseal key and the Langfuse API keys: they are readable
 in the logs of earlier spin-ups and teardowns, which anyone can open when the
 repository is public. A teardown followed by a spin-up on a newer release replaces
-them all, and removes the Forgejo runner registration the old one belonged to.
+them all.
+
+One old key needs a look. Forgejo's database survives a teardown, and with it the
+registration of the earlier runner. A spin-up with the Forgejo Runner enabled removes
+it. If you have switched the runner off since, [delete it by
+hand](../stacks/forgejo-runner.md#how-the-runner-registers-itself).
 
 A spin-up over a running stack is not enough: it prints the old keys once more
 while replacing them, and it keeps the tunnel with its old secret.
