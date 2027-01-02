@@ -72,14 +72,24 @@ MASK_FLOOR = 20
 MIN_LINES_FOR_FLOOR = 500
 
 
+def switches_case(value: str) -> bool:
+    """Whether upper and lower case alternate as often as in random letters.
+
+    One in seventy generated passwords of 24 characters has no digit. Names stay
+    below a fifth of the positions, random letters are almost always above 0.3.
+    """
+    switches = re.findall(r"(?=[a-z][A-Z]|[A-Z][a-z])", value)
+    return len(switches) >= 0.3 * (len(value) - 1)
+
+
 def is_random(value: str) -> bool:
-    """Letters and digits mixed, the way a generated value has them."""
+    """Letters mixed with digits, or upper with lower case, as in generated values."""
     return bool(
         "*" not in value
         and not value.startswith(("$", "(", "/", "~", "http"))
         and not GATE_TOKEN.match(value)
-        and re.search(r"\d", value)
         and re.search(r"[A-Za-z]", value)
+        and (re.search(r"\d", value) or switches_case(value))
     )
 
 

@@ -22,6 +22,7 @@ WORKFLOW = WORKFLOWS / "scan-run-logs.yml"
 
 MIXED = "aB3dE5fG7hJ9kL2mN4pQ6rS8"
 LOWER = "k3v9q2x7m1z8w4t6r5p0s3n7j2h9g4y1"
+LETTERS = "qtbXWkzRFJhgnvsPDLcmyWKB"
 HEX = "0123456789abcdef"
 STAMP = "2027-01-02T10:00:00.1234567Z "
 
@@ -63,6 +64,8 @@ def scan(
         (f"env: GRAFANA_PASSWORD={MIXED}", MIXED, "value assigned to"),
         (f"postgresql://nexus:{MIXED}@db:5432/x", MIXED, "password in a URL"),
         (f"Generated {MIXED}{MIXED}=", MIXED, "long random string"),
+        (f"GRAFANA_PASSWORD={LETTERS}", LETTERS, "value assigned to"),
+        (f"Generated {LETTERS}{LETTERS}", LETTERS, "long random string"),
         (f"Generated {LOWER}", LOWER, "long random string"),
         (f"#9 sha256:{HEX * 4} {MIXED}{MIXED}", MIXED, "long random string"),
         (f"ssh-ed25519 AAAA{MIXED}{MIXED} {MIXED}{MIXED}", MIXED, "long random string"),
@@ -103,6 +106,8 @@ def test_a_secret_is_reported_without_showing_it(
         f'      - aud = "{HEX * 4}"',
         '      - id = "01234567-89ab-cdef-0123-456789abcdef/fedcba98"',
         "Worker ID: {example-worker-with-a-long-name-v2}",
+        "providedToken: BearerTokenCredentialFromEnvironment",
+        "client_secret = (sensitive",
         "      + hex = (known after apply)",
         "      - result = (sensitive value)",
         f"postgresql://nexus:${{PASSWORD}}@db:5432/{HEX}",
