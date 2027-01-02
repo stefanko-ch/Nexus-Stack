@@ -54,6 +54,10 @@ from .ssh import SSHClient
 # and waiting longer will not help.
 _REGISTER_TIMEOUT = 120.0
 
+# Exit code of the register script when the runner is registered but older
+# registrations are still valid. Clear of the codes in forgejo.py.
+EXIT_OLD_RUNNERS_REMAIN = 75
+
 # Forgejo requires exactly this: 40 lowercase hex characters, the first
 # 16 being the runner's identifier and the rest the secret proper.
 _SECRET_PATTERN = re.compile(r"\A[0-9a-f]{40}\Z")
@@ -167,8 +171,8 @@ while :; do
     # stdin, discarding whatever the flag was given. Passing the bare
     # flag fails with "flag needs an argument"; passing a placeholder
     # is the only way to reach the stdin path.
-    if printf '%s' {shlex.quote(secret)} \\
-        | docker exec -i -u git "$CONTAINER" forgejo forgejo-cli "$@" --secret-stdin=1
+    if UUID=$(printf '%s' {shlex.quote(secret)} \\
+        | docker exec -i -u git "$CONTAINER" forgejo forgejo-cli "$@" --secret-stdin=1)
     then
         break
     fi
@@ -179,7 +183,24 @@ while :; do
     attempt=$((attempt + 1))
     sleep {interval}
 done
-"""
+
+# Each teardown brings a new secret, and the restored database still holds the
+# runners of the earlier ones. Their secrets stay valid until the record goes,
+# and releases up to 0.96.0 printed them into the workflow log. So only the
+# runner registered above stays. `deleted` is what Forgejo's own delete button
+# sets. The UUID is the one forgejo-cli answers with; it holds part of the
+# secret, hence standard input here too.
+UUID=${{UUID##*$'\\n'}}
+if ! [[ "$UUID" =~ ^[0-9a-f]{{8}}(-[0-9a-f]{{4}}){{3}}-[0-9a-f]{{12}}$ ]]; then
+    echo "forgejo-cli did not answer with the runner's UUID" >&2
+    exit {EXIT_OLD_RUNNERS_REMAIN}
+fi
+printf "UPDATE action_runner SET deleted = extract(epoch FROM now())::bigint
+    WHERE name = '%s' AND uuid <> '%s' AND coalesce(deleted, 0) = 0;" {shlex.quote(name)} "$UUID" \\
+    | docker exec -i {shlex.quote(container + "-db")} \\
+        psql -q -v ON_ERROR_STOP=1 -U nexus-forgejo -d forgejo \\
+    || exit {EXIT_OLD_RUNNERS_REMAIN}
+"""  # noqa: S608 - the name and the UUID are both checked against a pattern
 
 
 def run_register(
@@ -226,6 +247,11 @@ def run_register(
         return RegisterResult(status="skipped", detail="forgejo container not running")
     if proc.returncode == EXIT_NOT_READY:
         return RegisterResult(status="failed", detail="forgejo did not become healthy")
+    if proc.returncode == EXIT_OLD_RUNNERS_REMAIN:
+        return RegisterResult(
+            status="failed",
+            detail=f"registered, but older {name} registrations are still valid",
+        )
     if proc.returncode != 0:
         return RegisterResult(
             status="failed",

@@ -191,6 +191,11 @@ runner starts first it simply fails to authenticate, and the restart
 policy brings it back until the server knows the secret. Both calls are
 idempotent, which is what makes them safe to repeat on every spin-up.
 
+The secret is new after every teardown, while Forgejo's database is restored
+with the runners it already knew. Their secrets would stay valid, so the
+deploy phase also deletes every other runner named `nexus-runner`. Runners
+with another name are left alone.
+
 On the **server** side the secret never appears in a process argument:
 the registration script travels over SSH stdin, and the value reaches
 `forgejo-cli` through `--secret-stdin` rather than a flag.

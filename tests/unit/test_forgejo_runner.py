@@ -9,15 +9,18 @@ by anyone.
 from __future__ import annotations
 
 import dataclasses
+import os
 import shlex
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from nexus_deploy.forgejo_runner import (
     DEFAULT_RUNNER_LABELS,
+    EXIT_OLD_RUNNERS_REMAIN,
     RegisterResult,
     render_register_script,
     run_register,
@@ -199,6 +202,81 @@ def test_rendered_script_parses() -> None:
     script = render_register_script(secret=SECRET, name="nexus-runner", scope="admin")
     proc = subprocess.run(["bash", "-n", "-c", script], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+# Stands in for docker: answers the health check, lets forgejo-cli print a UUID
+# and keeps the SQL that psql is handed, with the arguments it is called with.
+FAKE_DOCKER = """#!/usr/bin/env bash
+echo "$@" >> "$FAKE_DIR/argv"
+case "$*" in
+    *forgejo-cli*) cat > /dev/null; printf '%s\\n' "$FAKE_ANSWER" ;;
+    *psql*) cat > "$FAKE_DIR/sql"; exit "$FAKE_PSQL_EXIT" ;;
+    *inspect*) echo healthy ;;
+    *ps*) echo forgejo ;;
+esac
+"""
+RUNNER_UUID = "61316232-6333-6434-6535-663630373138"
+
+
+def _run_with_fake_docker(
+    tmp_path: Path, answer: str = RUNNER_UUID, psql_exit: int = 0
+) -> tuple[int, str, str]:
+    docker = tmp_path / "docker"
+    docker.write_text(FAKE_DOCKER, encoding="utf-8")
+    docker.chmod(0o755)
+    proc = subprocess.run(
+        ["bash", "-s"],
+        input=render_register_script(secret=SECRET, name="nexus-runner"),
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "FAKE_DIR": str(tmp_path),
+            "FAKE_ANSWER": answer,
+            "FAKE_PSQL_EXIT": str(psql_exit),
+        },
+        timeout=60,
+    )
+    sql = tmp_path / "sql"
+    return (
+        proc.returncode,
+        " ".join(sql.read_text().split()) if sql.exists() else "",
+        (tmp_path / "argv").read_text(),
+    )
+
+
+def test_registering_deletes_the_runners_of_earlier_secrets(tmp_path: Path) -> None:
+    code, sql, argv = _run_with_fake_docker(tmp_path)
+    assert code == 0
+    assert sql == (
+        "UPDATE action_runner SET deleted = extract(epoch FROM now())::bigint "  # noqa: S608
+        f"WHERE name = 'nexus-runner' AND uuid <> '{RUNNER_UUID}' AND coalesce(deleted, 0) = 0;"
+    )
+    assert "exec -i forgejo-db psql" in argv
+    assert RUNNER_UUID not in argv
+    assert SECRET not in argv
+
+
+def test_a_log_line_before_the_uuid_does_no_harm(tmp_path: Path) -> None:
+    code, sql, _ = _run_with_fake_docker(tmp_path, answer=f"a notice\n{RUNNER_UUID}")
+    assert code == 0
+    assert f"uuid <> '{RUNNER_UUID}'" in sql
+
+
+@pytest.mark.parametrize("answer", ["", "registered", f"{RUNNER_UUID}'; DROP TABLE x"])
+def test_without_a_uuid_no_runner_is_deleted(tmp_path: Path, answer: str) -> None:
+    code, sql, _ = _run_with_fake_docker(tmp_path, answer=answer)
+    assert code == EXIT_OLD_RUNNERS_REMAIN
+    assert sql == ""
+
+
+def test_old_runners_that_stay_are_reported(tmp_path: Path) -> None:
+    code, _, _ = _run_with_fake_docker(tmp_path, psql_exit=1)
+    assert code == EXIT_OLD_RUNNERS_REMAIN
+    result = run_register(FakeSSH(returncode=code), secret=SECRET)  # type: ignore[arg-type]
+    assert result.status == "failed"
+    assert "older nexus-runner registrations are still valid" in result.detail
 
 
 def test_rendered_script_is_strict_mode() -> None:

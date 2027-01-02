@@ -35,4 +35,5 @@ def test_a_running_tunnel_is_not_replaced_for_a_new_secret() -> None:
     # token: replacing it during a spin-up would lock the spin-up out.
     source = (REPO_ROOT / "tofu/stack/main.tf").read_text()
     tunnel = source.split('resource "cloudflare_zero_trust_tunnel_cloudflared" "main" {', 1)[1]
-    assert "ignore_changes = [secret]" in tunnel.split("\n}\n", 1)[0]
+    resource = tunnel.split("\n}\n", 1)[0]
+    assert re.search(r"^\s*ignore_changes = \[secret\]$", resource, re.MULTILINE)
