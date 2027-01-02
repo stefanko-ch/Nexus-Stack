@@ -40,22 +40,90 @@ RisingWave is a cloud-native streaming database that uses SQL to process streami
 
 RisingWave exports Prometheus metrics on port 1250, which are automatically scraped by the Grafana Prometheus instance. The Dashboard UI at port 5691 uses these metrics to display cluster health, throughput, and streaming job performance.
 
-### Redpanda Integration
+### Example: live figures from a Redpanda topic
 
-RisingWave has built-in Kafka source/sink connectors. To consume from Redpanda:
+A web shop writes every click and purchase to a Redpanda topic. RisingWave reads
+the topic, keeps the figures up to date, and writes them back to a second topic.
+
+Enable **RisingWave**, **Redpanda**, **Redpanda Datagen** and **Redpanda Console** in
+the Control Plane. The data generator writes one event per second to the topic
+`test-events`; [its page](./redpanda-datagen.md) shows what an event looks like. Run
+the statements below with any of the clients above.
+
+**1. Read the topic.** A source stores nothing. It describes where the events are
+and which fields they have:
 
 ```sql
-CREATE SOURCE my_source (
-  id INT,
-  name VARCHAR,
-  timestamp TIMESTAMPTZ
+CREATE SOURCE shop_events (
+  id VARCHAR,
+  "timestamp" TIMESTAMPTZ,
+  user_id INT,
+  event_type VARCHAR,
+  amount INT,
+  metadata STRUCT<browser VARCHAR, country VARCHAR>
 ) WITH (
   connector = 'kafka',
-  topic = 'my-topic',
+  topic = 'test-events',
   properties.bootstrap.server = 'redpanda:9092',
   scan.startup.mode = 'earliest'
 ) FORMAT PLAIN ENCODE JSON;
-
-CREATE MATERIALIZED VIEW my_view AS
-SELECT * FROM my_source WHERE id > 100;
 ```
+
+**2. Keep the figures up to date.** A materialized view is a query whose result
+RisingWave stores and corrects with every new event. Views can build on each other:
+
+```sql
+CREATE MATERIALIZED VIEW purchases AS
+SELECT id, "timestamp", user_id, amount, (metadata).country AS country
+FROM shop_events
+WHERE event_type = 'purchase';
+
+CREATE MATERIALIZED VIEW revenue_by_country AS
+SELECT country, count(*) AS orders, sum(amount) AS revenue
+FROM purchases
+GROUP BY country;
+```
+
+**3. Look at the last five minutes only.** Events that get older than that leave the
+result by themselves:
+
+```sql
+CREATE MATERIALIZED VIEW events_last_5_minutes AS
+SELECT event_type, count(*) AS events
+FROM shop_events
+WHERE "timestamp" > now() - INTERVAL '5 minutes'
+GROUP BY event_type;
+```
+
+**4. Query the result.** Run this twice, a few seconds apart. The numbers go up:
+
+```sql
+SELECT * FROM revenue_by_country ORDER BY revenue DESC;
+SELECT * FROM events_last_5_minutes ORDER BY events DESC;
+```
+
+**5. Write the figures to another topic.** From here on, every change to a country's
+figures becomes a message in `revenue-by-country`, with the country as its key.
+Another application reads the latest message per key:
+
+```sql
+CREATE SINK revenue_to_redpanda FROM revenue_by_country WITH (
+  connector = 'kafka',
+  topic = 'revenue-by-country',
+  properties.bootstrap.server = 'redpanda:9092',
+  primary_key = 'country'
+) FORMAT UPSERT ENCODE JSON;
+```
+
+**6. See it run.** The topic's messages are in Redpanda Console, and the
+RisingWave dashboard shows the source, the views and the sink as connected streaming
+jobs.
+
+**Clean up** when you are done, and disable Redpanda Datagen. This removes the views
+and the sink too:
+
+```sql
+DROP SOURCE shop_events CASCADE;
+```
+
+The topics stay in Redpanda.
